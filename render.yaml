@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: doraemon-comic-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_SETUP_TOKEN
+        generateValue: true
+      - key: CLIENT_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: STORAGE_PROVIDER
+        value: cloudinary
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: VIDEO_PROVIDER
+        value: replicate
+      - key: REPLICATE_API_TOKEN
+        sync: false
+      - key: REPLICATE_VIDEO_MODEL
+        sync: false
+      - key: REPLICATE_VIDEO_IMAGE_INPUT_KEY
+        value: image
+      - key: REPLICATE_VIDEO_PROMPT_INPUT_KEY
+        value: prompt
+      - key: REPLICATE_VIDEO_INPUT_OVERRIDES
+        value: '{"duration":5,"aspect_ratio":"16:9"}'
+

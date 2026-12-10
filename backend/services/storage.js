@@ -1,0 +1,55 @@
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { env } from "../config/env.js";
+
+export async function storeGeneratedImage(sourceUrl, bookId, pageNumber) {
+  if (env.storageProvider === "cloudinary") {
+    if (!env.cloudinaryCloudName || !env.cloudinaryApiKey || !env.cloudinaryApiSecret) {
+      throw new Error("Cloudinary storage credentials are not configured");
+    }
+
+    const timestamp = Math.floor(Date.now() / 1000);
+    const folder = `doraemon-comic-world/books/${bookId}`;
+    const signature = crypto.createHash("sha1").update(`folder=${folder}&timestamp=${timestamp}${env.cloudinaryApiSecret}`).digest("hex");
+    const body = new FormData();
+    body.append("file", sourceUrl);
+    body.append("api_key", env.cloudinaryApiKey);
+    body.append("timestamp", String(timestamp));
+    body.append("folder", folder);
+    body.append("public_id", `page-${pageNumber}`);
+    body.append("signature", signature);
+    const response = await fetch(`https://api.cloudinary.com/v1_1/${env.cloudinaryCloudName}/image/upload`, { method: "POST", body });
+    const result = await response.json();
+    if (!response.ok || !result.secure_url) throw new Error(result.error?.message || "Cloudinary upload failed");
+    return result.secure_url;
+  }
+
+  if (env.storageProvider !== "local") throw new Error(`Unsupported storage provider: ${env.storageProvider}`);
+  const directory = path.resolve("uploads/generated");
+  await fs.mkdir(directory, { recursive: true });
+  const response = await fetch(sourceUrl);
+  if (!response.ok) throw new Error("Unable to download generated panel");
+  const buffer = Buffer.from(await response.arrayBuffer());
+  const filename = `${bookId}-page-${pageNumber}.png`;
+  await fs.writeFile(path.join(directory, filename), buffer);
+  return `/uploads/generated/${filename}`;
+}
+
+export async function uploadImageFile(file, folder = "doraemon-comic-world/uploads") {
+  if (!env.cloudinaryCloudName || !env.cloudinaryApiKey || !env.cloudinaryApiSecret) {
+    throw Object.assign(new Error("Cloudinary credentials are required for AI provider media"), { status: 503 });
+  }
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signature = crypto.createHash("sha1").update(`folder=${folder}&timestamp=${timestamp}${env.cloudinaryApiSecret}`).digest("hex");
+  const body = new FormData();
+  body.append("file", new Blob([await fs.readFile(file.path)], { type: file.mimetype }));
+  body.append("api_key", env.cloudinaryApiKey);
+  body.append("timestamp", String(timestamp));
+  body.append("folder", folder);
+  body.append("signature", signature);
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${env.cloudinaryCloudName}/image/upload`, { method: "POST", body });
+  const result = await response.json();
+  if (!response.ok || !result.secure_url) throw new Error(result.error?.message || "Cloudinary upload failed");
+  return result.secure_url;
+}

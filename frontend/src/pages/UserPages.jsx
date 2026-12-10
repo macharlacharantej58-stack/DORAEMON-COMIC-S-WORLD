@@ -1,0 +1,65 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { BookOpen, Heart, IndianRupee, Library, TrendingUp } from "lucide-react";
+import api from "../services/api";
+import ComicCard from "../components/ComicCard";
+
+function Stat({ label, value, icon: Icon }) { return <div className="glass-card p-5"><div className="flex items-center justify-between"><span className="text-sm text-slate-500">{label}</span><span className="feature-icon !h-10 !w-10"><Icon size={18} /></span></div><strong className="mt-4 block text-3xl text-navy">{value}</strong></div>; }
+
+export function DashboardPage() {
+  const [books, setBooks] = useState([]);
+  const [data, setData] = useState({ favorites: [], progress: [] });
+  useEffect(() => { Promise.all([api.get("/books"), api.get("/user/dashboard")]).then(([a,b]) => { setBooks(a.data.books); setData(b.data); }).catch(() => {}); }, []);
+  return <div><div className="rounded-3xl bg-gradient-to-r from-navy to-royal p-8 text-white"><p className="text-sm text-blue-200">Your reading universe</p><h1 className="mt-2 text-3xl font-black">Continue your next adventure</h1><p className="mt-3 max-w-xl text-blue-100">Discover, collect, and read original comics with interactive 3D experiences.</p></div><div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="Published comics" value={books.length} icon={BookOpen} /><Stat label="Favorites" value={data.favorites.length} icon={Heart} /><Stat label="In progress" value={data.progress.length} icon={TrendingUp} /><Stat label="Library" value={data.progress.length} icon={Library} /></div><h2 className="mt-10 text-2xl font-bold text-navy">Featured for you</h2><div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{books.slice(0,3).map((book) => <ComicCard key={book._id} book={book} />)}</div></div>;
+}
+
+export function LibraryPage() {
+  const [purchases, setPurchases] = useState([]);
+  useEffect(() => { api.get("/payments/purchases").then(({ data }) => setPurchases(data.purchases)).catch(() => setPurchases([])); }, []);
+  return <div><h1 className="page-title">My Library</h1><p className="page-subtitle">Your verified purchases, ready to read.</p><div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{purchases.map(({ book }) => book && <ComicCard key={book._id} book={book} />)}</div>{!purchases.length && <div className="glass-card mt-8 p-12 text-center text-slate-500">No purchased books yet. Explore the library to add your first comic.</div>}</div>;
+}
+
+export function PaymentsPage() {
+  const [payments, setPayments] = useState([]);
+  useEffect(() => { api.get("/payments/history").then(({ data }) => setPayments(data.payments)).catch(() => setPayments([])); }, []);
+  return <div><h1 className="page-title">Payment History</h1><div className="glass-card mt-8 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b text-slate-500"><tr><th className="p-4">Purpose</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>{payments.map((payment) => <tr className="border-b last:border-0" key={payment._id}><td className="p-4 font-semibold">{payment.purpose === "platform_access" ? "Platform access" : "Book purchase"}</td><td>{new Date(payment.createdAt).toLocaleDateString()}</td><td>₹{(payment.amount / 100).toFixed(2)}</td><td><span className={`badge ${payment.status === "paid" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{payment.status}</span></td></tr>)}</tbody></table>{!payments.length && <p className="p-8 text-center text-slate-500">No payment records.</p>}</div></div>;
+}
+
+export function BookPage() {
+  const { id } = useParams();
+  const [book, setBook] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get(`/books/${id}`).then(({ data }) => setBook(data.book)).catch((err) => setError(err.response?.data?.message || "Book unavailable")); }, [id]);
+  async function buy() {
+    setBusy(true); setError("");
+    try {
+      if (!window.Razorpay) { const script = document.createElement("script"); script.src = "https://checkout.razorpay.com/v1/checkout.js"; document.body.appendChild(script); await new Promise((resolve, reject) => { script.onload = resolve; script.onerror = reject; }); }
+      const { data } = await api.post(`/payments/book/${id}/order`);
+      const checkout = new window.Razorpay({
+        key: data.keyId,
+        amount: data.order.amount,
+        currency: data.order.currency,
+        order_id: data.order.id,
+        name: "Doraemon Comic & World",
+        handler: async (response) => { await api.post("/payments/verify", response); window.location.href = `/reader/${id}`; },
+        modal: { ondismiss: () => api.post("/payments/cancel", { orderId: data.order.id }).catch(() => {}) },
+        theme: { color: "#165DFF" },
+      });
+      checkout.on("payment.failed", (response) => api.post("/payments/failure", { orderId: data.order.id, reason: response.error?.description }).catch(() => {}));
+      checkout.open();
+    } catch (err) { setError(err.response?.data?.message || "Unable to start purchase"); } finally { setBusy(false); }
+  }
+  if (!book) return <div className="min-h-[60vh] p-10 text-center">{error || "Loading..."}</div>;
+  return <section className="px-5 py-16"><div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[380px_1fr]"><div className="glass-card h-[520px] overflow-hidden">{book.coverUrl ? <img src={book.coverUrl} className="h-full w-full object-cover" alt="" /> : <div className="grid h-full place-items-center text-8xl">📖</div>}</div><div><span className="eyebrow">{book.category}</span><h1 className="mt-5 text-5xl font-black text-navy">{book.title}</h1><p className="mt-4 text-lg leading-8 text-slate-600">{book.description}</p><div className="mt-8 grid gap-3 rounded-2xl bg-ice p-6 text-sm"><p className="flex justify-between"><span>Book price</span><strong>₹{(book.bookPrice / 100).toFixed(2)}</strong></p><p className="flex justify-between"><span>Platform fee</span><strong>₹{(book.platformFee / 100).toFixed(2)}</strong></p>{book.discount > 0 && <p className="flex justify-between text-emerald-600"><span>Discount</span><strong>{book.discount}%</strong></p>}<p className="flex justify-between border-t border-blue-200 pt-3 text-lg"><span>Total</span><strong>₹{(book.totalPrice / 100).toFixed(2)}</strong></p></div>{error && <p className="mt-4 text-sm text-red-700">{error}</p>}<div className="mt-6 flex gap-3"><button className="btn-primary" onClick={buy} disabled={busy}><IndianRupee size={18} />{busy ? "Opening..." : "Buy now"}</button><Link to={`/reader/${id}`} className="btn-ghost">Open reader</Link></div></div></div></section>;
+}
+
+export function ProfilePage() {
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+  const { user, updateUser } = useAuth();
+  useEffect(() => setName(user?.name || ""), [user]);
+  async function save(event) { event.preventDefault(); try { const { data } = await api.patch("/auth/profile", { name }); updateUser(data.user); setMessage("Profile updated."); } catch (err) { setMessage(err.response?.data?.message || "Unable to update profile"); } }
+  return <div><h1 className="page-title">Profile & Settings</h1><form onSubmit={save} className="glass-card mt-8 max-w-xl p-8"><label>Display name<input className="input mt-2" value={name} onChange={(event) => setName(event.target.value)} required /></label><label className="mt-5 block">Email<input className="input mt-2" value={user?.email || ""} disabled /></label><button className="btn-primary mt-6">Save changes</button>{message && <p className="mt-4 text-sm text-slate-600">{message}</p>}</form></div>;
+}
+

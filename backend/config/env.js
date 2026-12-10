@@ -1,0 +1,61 @@
+import "dotenv/config";
+
+const requiredInProduction = [
+  "MONGODB_URI",
+  "JWT_SECRET",
+  "ADMIN_SETUP_TOKEN",
+  "CLIENT_URL",
+  "CLOUDINARY_CLOUD_NAME",
+  "CLOUDINARY_API_KEY",
+  "CLOUDINARY_API_SECRET",
+  "REPLICATE_API_TOKEN",
+  "REPLICATE_VIDEO_MODEL",
+];
+
+export const env = {
+  port: Number(process.env.PORT || 5000),
+  nodeEnv: process.env.NODE_ENV || "development",
+  mongoUri: process.env.MONGODB_URI,
+  clientUrl: process.env.CLIENT_URL || "http://localhost:5173",
+  jwtSecret: process.env.JWT_SECRET || "development-only-change-me",
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || "7d",
+  adminSetupToken: process.env.ADMIN_SETUP_TOKEN || "development-admin-token",
+  googleClientId: process.env.GOOGLE_CLIENT_ID,
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  googleRedirectUri: process.env.GOOGLE_REDIRECT_URI,
+  razorpayKeyId: process.env.RAZORPAY_KEY_ID,
+  razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET,
+  razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
+  openaiKey: process.env.OPENAI_API_KEY,
+  openaiModel: process.env.OPENAI_MODEL || "gpt-4o-mini",
+  openaiImageModel: process.env.OPENAI_IMAGE_MODEL || "gpt-image-1",
+  storageProvider: process.env.STORAGE_PROVIDER || "local",
+  cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME,
+  cloudinaryApiKey: process.env.CLOUDINARY_API_KEY,
+  cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET,
+  videoProvider: process.env.VIDEO_PROVIDER || "replicate",
+  replicateApiToken: process.env.REPLICATE_API_TOKEN,
+  replicateVideoModel: process.env.REPLICATE_VIDEO_MODEL,
+  replicateImageInputKey: process.env.REPLICATE_VIDEO_IMAGE_INPUT_KEY || "image",
+  replicatePromptInputKey: process.env.REPLICATE_VIDEO_PROMPT_INPUT_KEY || "prompt",
+  replicateInputOverrides: process.env.REPLICATE_VIDEO_INPUT_OVERRIDES
+    ? JSON.parse(process.env.REPLICATE_VIDEO_INPUT_OVERRIDES)
+    : {},
+  maxGenerationUnits: Number(process.env.AI_MAX_GENERATION_UNITS || 90000),
+  pdfMaxMb: Number(process.env.PDF_MAX_MB || 25),
+  pdfMaxPages: Number(process.env.PDF_MAX_PAGES || 500),
+  smtp: {
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT || 587),
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+  },
+  emailFrom: process.env.EMAIL_FROM || "Doraemon Comic & World <no-reply@example.com>",
+};
+
+export function validateEnvironment() {
+  if (env.nodeEnv !== "production") return;
+  const missing = requiredInProduction.filter((key) => !process.env[key]);
+  if (missing.length) throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
+}
+
