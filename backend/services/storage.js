@@ -38,6 +38,13 @@ export async function storeGeneratedImage(sourceUrl, bookId, pageNumber) {
 
 export async function uploadImageFile(file, folder = "doraemon-comic-world/uploads") {
   if (!env.cloudinaryCloudName || !env.cloudinaryApiKey || !env.cloudinaryApiSecret) {
+    if (env.storageProvider === "local") {
+      const directory = path.resolve("uploads/covers");
+      await fs.mkdir(directory, { recursive: true });
+      const filename = `${Date.now()}-${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`;
+      await fs.copyFile(file.path, path.join(directory, filename));
+      return `/uploads/covers/${filename}`;
+    }
     throw Object.assign(new Error("Cloudinary credentials are required for AI provider media"), { status: 503 });
   }
   const timestamp = Math.floor(Date.now() / 1000);

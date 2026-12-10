@@ -54,7 +54,7 @@ export function DashboardLayout({ admin = false }) {
   const { user, logout } = useAuth();
   const links = admin
     ? [["Overview", "/admin", House], ["Upload PDF", "/admin/upload", Sparkles], ["Manage Comics", "/admin/books", Library], ["Characters", "/admin/characters", Sparkles], ["AI Video Studio", "/admin/videos", Sparkles], ["Users", "/admin/users", UserRound], ["Payments", "/admin/payments", CreditCard], ["Settings", "/admin/settings", ShieldCheck]]
-    : [["Home", "/dashboard", House], ["Explore", "/explore", Compass], ["AI Video Studio", "/studio", Sparkles], ["My Library", "/library", Library], ["Payments", "/payments", CreditCard], ["Profile", "/profile", UserRound]];
+    : [["Home", "/dashboard", House], ["Explore", "/explore", Compass], ["AI Video Studio", "/studio", Sparkles], ["My Library", "/library", Library], ["Wishlist", "/wishlist", Sparkles], ["Payments", "/payments", CreditCard], ["Profile", "/profile", UserRound]];
   return (
     <div className="min-h-screen bg-slate-50 lg:flex">
       <aside className={`fixed inset-y-0 left-0 z-50 w-72 bg-navy p-5 text-white transition-transform lg:static lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>

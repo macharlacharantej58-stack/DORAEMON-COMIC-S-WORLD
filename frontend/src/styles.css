@@ -38,9 +38,11 @@
 .orb { @apply absolute h-72 w-72 rounded-full bg-sky/20 blur-3xl; animation: float 7s ease-in-out infinite; }
 .perspective { perspective: 1800px; }
 .comic-page { transform-style: preserve-3d; animation: pageEnter .7s ease-out; }
+.dashboard-entrance { animation: dashboardEnter .75s cubic-bezier(.22,1,.36,1); transform-origin: center top; }
 
 @keyframes float { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-20px) scale(1.05); } }
 @keyframes pageEnter { from { opacity: 0; transform: translateX(30px) rotateY(-8deg); } to { opacity: 1; transform: translateX(0) rotateY(0); } }
+@keyframes dashboardEnter { from { opacity: 0; transform: perspective(900px) rotateX(-7deg) translateY(28px) scale(.97); } to { opacity: 1; transform: perspective(900px) rotateX(0) translateY(0) scale(1); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

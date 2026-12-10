@@ -76,6 +76,9 @@ const bookSchema = new Schema({
   totalPrice: { type: Number, default: 0, min: 0 },
   status: { type: String, enum: ["draft", "processing", "published", "archived"], default: "draft", index: true },
   isAvailable: { type: Boolean, default: true },
+  featured: { type: Boolean, default: false, index: true },
+  trending: { type: Boolean, default: false, index: true },
+  popular: { type: Boolean, default: false, index: true },
   generationJob: { type: Schema.Types.ObjectId, ref: "AIConversionJob" },
   createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
 }, timestamps);

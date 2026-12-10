@@ -11,6 +11,7 @@ const AdminUsers = lazy(() => import("./pages/AdminPages").then((m) => ({ defaul
 const AdminPayments = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminPayments })));
 const AdminSettings = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminSettings })));
 const AdminCharacters = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminCharacters })));
+const AdminComicPreview = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminComicPreview })));
 const VideoStudio = lazy(() => import("./pages/VideoStudio"));
 const LoginPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.RegisterPage })));
@@ -27,6 +28,7 @@ const DashboardPage = lazy(() => import("./pages/UserPages").then((m) => ({ defa
 const LibraryPage = lazy(() => import("./pages/UserPages").then((m) => ({ default: m.LibraryPage })));
 const PaymentsPage = lazy(() => import("./pages/UserPages").then((m) => ({ default: m.PaymentsPage })));
 const ProfilePage = lazy(() => import("./pages/UserPages").then((m) => ({ default: m.ProfilePage })));
+const WishlistPage = lazy(() => import("./pages/UserPages").then((m) => ({ default: m.WishlistPage })));
 const BookPage = lazy(() => import("./pages/UserPages").then((m) => ({ default: m.BookPage })));
 
 function Loading() {
@@ -56,12 +58,14 @@ export default function App() {
         <Route path="library" element={<LibraryPage />} />
         <Route path="payments" element={<PaymentsPage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="wishlist" element={<WishlistPage />} />
         <Route path="studio" element={<VideoStudio />} />
       </Route>
       <Route element={<ProtectedRoute role="admin"><DashboardLayout admin /></ProtectedRoute>}>
         <Route path="admin" element={<AdminDashboard />} />
         <Route path="admin/upload" element={<AdminUpload />} />
         <Route path="admin/books" element={<AdminBooks />} />
+        <Route path="admin/books/:id/preview" element={<AdminComicPreview />} />
         <Route path="admin/characters" element={<AdminCharacters />} />
         <Route path="admin/videos" element={<VideoStudio />} />
         <Route path="admin/users" element={<AdminUsers />} />

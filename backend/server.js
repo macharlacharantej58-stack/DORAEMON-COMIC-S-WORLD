@@ -36,6 +36,7 @@ app.use("/api/videos", videoRoutes);
 app.use("/uploads/generated", express.static(path.resolve("uploads/generated"), { dotfiles: "deny" }));
 app.use("/uploads/models", express.static(path.resolve("uploads/models"), { dotfiles: "deny", setHeaders: (response) => response.setHeader("Cache-Control", "public, max-age=86400") }));
 app.use("/uploads/subtitles", express.static(path.resolve("uploads/subtitles"), { dotfiles: "deny" }));
+app.use("/uploads/covers", express.static(path.resolve("uploads/covers"), { dotfiles: "deny" }));
 app.use(notFound);
 app.use(errorHandler);
 

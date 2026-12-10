@@ -10,7 +10,13 @@ export function DashboardPage() {
   const [books, setBooks] = useState([]);
   const [data, setData] = useState({ favorites: [], progress: [] });
   useEffect(() => { Promise.all([api.get("/books"), api.get("/user/dashboard")]).then(([a,b]) => { setBooks(a.data.books); setData(b.data); }).catch(() => {}); }, []);
-  return <div><div className="rounded-3xl bg-gradient-to-r from-navy to-royal p-8 text-white"><p className="text-sm text-blue-200">Your reading universe</p><h1 className="mt-2 text-3xl font-black">Continue your next adventure</h1><p className="mt-3 max-w-xl text-blue-100">Discover, collect, and read original comics with interactive 3D experiences.</p></div><div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="Published comics" value={books.length} icon={BookOpen} /><Stat label="Favorites" value={data.favorites.length} icon={Heart} /><Stat label="In progress" value={data.progress.length} icon={TrendingUp} /><Stat label="Library" value={data.progress.length} icon={Library} /></div><h2 className="mt-10 text-2xl font-bold text-navy">Featured for you</h2><div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{books.slice(0,3).map((book) => <ComicCard key={book._id} book={book} />)}</div></div>;
+  return <div><div className="dashboard-entrance rounded-3xl bg-gradient-to-r from-navy to-royal p-8 text-white"><p className="text-sm text-blue-200">Your reading universe</p><h1 className="mt-2 text-3xl font-black">Continue your next adventure</h1><p className="mt-3 max-w-xl text-blue-100">Discover, collect, and read published comics in a cinematic experience.</p></div><div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="Published comics" value={books.length} icon={BookOpen} /><Stat label="Wishlist" value={data.favorites.length} icon={Heart} /><Stat label="Recently read" value={data.progress.length} icon={TrendingUp} /><Stat label="Library" value={data.progress.length} icon={Library} /></div><h2 className="mt-10 text-2xl font-bold text-navy">Continue reading</h2><div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{data.progress.map(({ book }) => book && <ComicCard key={book._id} book={book} />)}</div>{!data.progress.length && <p className="mt-4 text-sm text-slate-500">Your recently read comics will appear here.</p>}<h2 className="mt-10 text-2xl font-bold text-navy">Featured for you</h2><div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{books.slice(0,3).map((book) => <ComicCard key={book._id} book={book} />)}</div></div>;
+}
+
+export function WishlistPage() {
+  const [favorites, setFavorites] = useState([]);
+  useEffect(() => { api.get("/user/dashboard").then(({ data }) => setFavorites(data.favorites)).catch(() => setFavorites([])); }, []);
+  return <div><h1 className="page-title">Wishlist</h1><p className="page-subtitle">Comics saved for later.</p><div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{favorites.map(({ book }) => book && <ComicCard key={book._id} book={book} />)}</div>{!favorites.length && <div className="glass-card mt-8 p-12 text-center text-slate-500">Your wishlist is empty. Save comics from their detail page.</div>}</div>;
 }
 
 export function LibraryPage() {
@@ -30,6 +36,7 @@ export function BookPage() {
   const [book, setBook] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [favorite, setFavorite] = useState(false);
   useEffect(() => { api.get(`/books/${id}`).then(({ data }) => setBook(data.book)).catch((err) => setError(err.response?.data?.message || "Book unavailable")); }, [id]);
   async function buy() {
     setBusy(true); setError("");
@@ -50,8 +57,18 @@ export function BookPage() {
       checkout.open();
     } catch (err) { setError(err.response?.data?.message || "Unable to start purchase"); } finally { setBusy(false); }
   }
+  async function toggleFavorite() {
+    try {
+      if (favorite) await api.delete(`/user/favorites/${id}`);
+      else await api.post(`/user/favorites/${id}`);
+      setFavorite(!favorite);
+    } catch (err) {
+      setError(err.response?.data?.message || "Unable to update wishlist");
+    }
+  }
   if (!book) return <div className="min-h-[60vh] p-10 text-center">{error || "Loading..."}</div>;
-  return <section className="px-5 py-16"><div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[380px_1fr]"><div className="glass-card h-[520px] overflow-hidden">{book.coverUrl ? <img src={book.coverUrl} className="h-full w-full object-cover" alt="" /> : <div className="grid h-full place-items-center text-8xl">📖</div>}</div><div><span className="eyebrow">{book.category}</span><h1 className="mt-5 text-5xl font-black text-navy">{book.title}</h1><p className="mt-4 text-lg leading-8 text-slate-600">{book.description}</p><div className="mt-8 grid gap-3 rounded-2xl bg-ice p-6 text-sm"><p className="flex justify-between"><span>Book price</span><strong>₹{(book.bookPrice / 100).toFixed(2)}</strong></p><p className="flex justify-between"><span>Platform fee</span><strong>₹{(book.platformFee / 100).toFixed(2)}</strong></p>{book.discount > 0 && <p className="flex justify-between text-emerald-600"><span>Discount</span><strong>{book.discount}%</strong></p>}<p className="flex justify-between border-t border-blue-200 pt-3 text-lg"><span>Total</span><strong>₹{(book.totalPrice / 100).toFixed(2)}</strong></p></div>{error && <p className="mt-4 text-sm text-red-700">{error}</p>}<div className="mt-6 flex gap-3"><button className="btn-primary" onClick={buy} disabled={busy}><IndianRupee size={18} />{busy ? "Opening..." : "Buy now"}</button><Link to={`/reader/${id}`} className="btn-ghost">Open reader</Link></div></div></div></section>;
+  const cover = book.coverUrl && !/^https?:\/\//i.test(book.coverUrl) ? new URL(book.coverUrl, import.meta.env.VITE_API_URL || "http://localhost:5000/api").toString() : book.coverUrl;
+  return <section className="px-5 py-16"><div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[380px_1fr]"><div className="glass-card h-[520px] overflow-hidden">{cover ? <img src={cover} className="h-full w-full object-cover" alt={`${book.title} cover`} /> : <div className="grid h-full place-items-center bg-gradient-to-br from-blue-100 to-white text-royal"><div className="text-center"><BookOpen size={64} className="mx-auto" /><p className="mt-4 font-bold">Cover not uploaded</p></div></div>}</div><div><span className="eyebrow">{book.category}</span><h1 className="mt-5 text-5xl font-black text-navy">{book.title}</h1><p className="mt-4 text-lg leading-8 text-slate-600">{book.description}</p><div className="mt-8 grid gap-3 rounded-2xl bg-ice p-6 text-sm"><p className="flex justify-between"><span>Book price</span><strong>₹{(book.bookPrice / 100).toFixed(2)}</strong></p><p className="flex justify-between"><span>Platform fee</span><strong>₹{(book.platformFee / 100).toFixed(2)}</strong></p>{book.discount > 0 && <p className="flex justify-between text-emerald-600"><span>Discount</span><strong>{book.discount}%</strong></p>}<p className="flex justify-between border-t border-blue-200 pt-3 text-lg"><span>Total</span><strong>₹{(book.totalPrice / 100).toFixed(2)}</strong></p></div>{error && <p className="mt-4 text-sm text-red-700">{error}</p>}<div className="mt-6 flex flex-wrap gap-3"><button className="btn-primary" onClick={buy} disabled={busy}><IndianRupee size={18} />{busy ? "Opening..." : "Buy now"}</button><button className={`btn-ghost ${favorite ? "!border-royal !text-royal" : ""}`} onClick={toggleFavorite}><Heart size={18} fill={favorite ? "currentColor" : "none"} />{favorite ? "Saved" : "Add to wishlist"}</button><Link to={`/reader/${id}`} className="btn-ghost">Open reader</Link></div></div></div></section>;
 }
 
 export function ProfilePage() {

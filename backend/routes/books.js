@@ -8,6 +8,7 @@ import { env } from "../config/env.js";
 import { requireAccess, requireAuth, requireRole } from "../middleware/auth.js";
 import { AIConversionJob, Book, ComicPage, PlatformSettings, Purchase } from "../models/index.js";
 import { runConversion } from "../jobs/conversion.js";
+import { uploadImageFile } from "../services/storage.js";
 
 const router = Router();
 const uploadDir = path.resolve("uploads");
@@ -17,7 +18,12 @@ const upload = multer({
     filename: (_, file, callback) => callback(null, `${Date.now()}-${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
   }),
   limits: { fileSize: env.pdfMaxMb * 1024 * 1024 },
-  fileFilter: (_, file, callback) => callback(null, file.mimetype === "application/pdf" && path.extname(file.originalname).toLowerCase() === ".pdf"),
+  fileFilter: (_, file, callback) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    const validPdf = file.fieldname === "pdf" && file.mimetype === "application/pdf" && extension === ".pdf";
+    const validCover = file.fieldname === "cover" && ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype) && [".jpg", ".jpeg", ".png", ".webp"].includes(extension);
+    callback(null, validPdf || validCover);
+  },
 });
 
 router.get("/", async (req, res, next) => {
@@ -35,9 +41,11 @@ router.get("/:id", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post("/upload", requireAuth, requireRole("admin"), upload.single("pdf"), async (req, res, next) => {
+router.post("/upload", requireAuth, requireRole("admin"), upload.fields([{ name: "pdf", maxCount: 1 }, { name: "cover", maxCount: 1 }]), async (req, res, next) => {
   try {
-    if (!req.file) return res.status(400).json({ message: "A valid PDF file is required" });
+    const pdfFile = req.files?.pdf?.[0];
+    const coverFile = req.files?.cover?.[0];
+    if (!pdfFile) return res.status(400).json({ message: "A valid PDF file is required" });
     const data = z.object({
       title: z.string().trim().min(2),
       description: z.string().trim().max(3000).default(""),
@@ -49,14 +57,15 @@ router.post("/upload", requireAuth, requireRole("admin"), upload.single("pdf"), 
     }).parse(req.body);
     const settings = await PlatformSettings.findOne({ key: "platform" });
     const generationLimit = Math.min(data.pageLimit, settings?.generationUnitLimit || env.maxGenerationUnits);
-    const book = await Book.create({ ...data, pageLimit: generationLimit, originalPdfUrl: req.file.path, sourcePdfName: req.file.originalname, createdBy: req.user._id });
+    const coverUrl = coverFile ? await uploadImageFile(coverFile, "doraemon-comic-world/covers") : undefined;
+    const book = await Book.create({ ...data, pageLimit: generationLimit, coverUrl, originalPdfUrl: pdfFile.path, sourcePdfName: pdfFile.originalname, createdBy: req.user._id });
     const job = await AIConversionJob.create({ book: book._id, createdBy: req.user._id, generationLimit, estimatedUnits: generationLimit });
     book.generationJob = job._id;
     await book.save();
     setImmediate(() => runConversion(job._id).catch((error) => console.error("Conversion job failed", error)));
     res.status(202).json({ book, job });
   } catch (error) {
-    if (req.file) await fs.unlink(req.file.path).catch(() => {});
+    await Promise.all(Object.values(req.files || {}).flat().map((file) => fs.unlink(file.path).catch(() => {})));
     next(error);
   }
 });
@@ -75,6 +84,9 @@ router.patch("/admin/:id", requireAuth, requireRole("admin"), async (req, res, n
       platformFee: z.number().min(0).optional(),
       discount: z.number().min(0).max(100).optional(),
       isAvailable: z.boolean().optional(),
+      featured: z.boolean().optional(),
+      trending: z.boolean().optional(),
+      popular: z.boolean().optional(),
       status: z.enum(["draft", "processing", "published", "archived"]).optional(),
     }).parse(req.body);
     const book = await Book.findById(req.params.id);
@@ -87,6 +99,15 @@ router.patch("/admin/:id", requireAuth, requireRole("admin"), async (req, res, n
     }
     await book.save();
     res.json({ book });
+  } catch (error) { next(error); }
+});
+
+router.get("/admin/:id/preview", requireAuth, requireRole("admin"), async (req, res, next) => {
+  try {
+    const book = await Book.findById(req.params.id);
+    if (!book) return res.status(404).json({ message: "Book not found" });
+    const pages = await ComicPage.find({ book: book._id }).sort({ pageNumber: 1 });
+    res.json({ book, pages });
   } catch (error) { next(error); }
 });
 

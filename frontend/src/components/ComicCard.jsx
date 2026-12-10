@@ -1,12 +1,18 @@
 import { motion } from "framer-motion";
-import { ArrowRight, Star } from "lucide-react";
+import { ArrowRight, BookOpen, Star } from "lucide-react";
 import { Link } from "react-router-dom";
+
+function coverUrl(url) {
+  if (!url) return "";
+  if (/^https?:\/\//i.test(url)) return url;
+  return new URL(url, import.meta.env.VITE_API_URL || "http://localhost:5000/api").toString();
+}
 
 export default function ComicCard({ book }) {
   return (
     <motion.article whileHover={{ y: -8 }} className="glass-card overflow-hidden">
       <div className="relative h-64 overflow-hidden bg-gradient-to-br from-blue-100 to-indigo-100">
-        {book.coverUrl ? <img src={book.coverUrl} alt="" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-6xl">📚</div>}
+        {book.coverUrl ? <img src={coverUrl(book.coverUrl)} alt={`${book.title} cover`} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center bg-gradient-to-br from-blue-100 via-white to-blue-200 text-royal"><div className="text-center"><BookOpen size={52} className="mx-auto" /><p className="mt-3 text-xs font-bold uppercase tracking-widest">Cover pending</p></div></div>}
         <span className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-royal">{book.category || "Comic"}</span>
       </div>
       <div className="p-5">
