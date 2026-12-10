@@ -54,11 +54,14 @@ router.post("/upload", requireAuth, requireRole("admin"), upload.fields([{ name:
       language: z.string().trim().min(2),
       style: z.string().trim().min(2),
       pageLimit: z.coerce.number().int().min(1).max(90),
+      bookPrice: z.coerce.number().int().min(0).default(0),
+      platformFee: z.coerce.number().int().min(0).default(0),
     }).parse(req.body);
     const settings = await PlatformSettings.findOne({ key: "platform" });
     const generationLimit = Math.min(data.pageLimit, settings?.generationUnitLimit || env.maxGenerationUnits);
     const coverUrl = coverFile ? await uploadImageFile(coverFile, "doraemon-comic-world/covers") : undefined;
-    const book = await Book.create({ ...data, pageLimit: generationLimit, coverUrl, originalPdfUrl: pdfFile.path, sourcePdfName: pdfFile.originalname, createdBy: req.user._id });
+    const totalPrice = data.bookPrice + data.platformFee;
+    const book = await Book.create({ ...data, totalPrice, pageLimit: generationLimit, coverUrl, originalPdfUrl: pdfFile.path, sourcePdfName: pdfFile.originalname, createdBy: req.user._id });
     const job = await AIConversionJob.create({ book: book._id, createdBy: req.user._id, generationLimit, estimatedUnits: generationLimit });
     book.generationJob = job._id;
     await book.save();

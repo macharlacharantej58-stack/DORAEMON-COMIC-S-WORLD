@@ -49,6 +49,7 @@ router.post("/generate", requireAuth, requireAccess, upload.fields([
       sceneDescription: z.string().trim().min(10).max(3000),
       animationStyle: z.enum(["anime-cinematic", "anime-action", "anime-emotional", "comic-motion"]),
       characterIds: z.string().optional(),
+      imageRightsConfirmed: z.literal("true"),
     }).parse(req.body);
     const characterIds = data.characterIds ? JSON.parse(data.characterIds) : [];
     const characters = await Character.find({ _id: { $in: characterIds } });
