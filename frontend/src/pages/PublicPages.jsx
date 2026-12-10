@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Bot, BookOpen, Globe2, RotateCw, Search, ShieldCheck, Sparkles, WandSparkles } from "lucide-react";
+import { ArrowRight, Bot, BookOpen, Globe2, PlayCircle, RotateCw, Search, ShieldCheck, Sparkles, WandSparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "../services/api";
 import ComicCard from "../components/ComicCard";
@@ -16,6 +16,7 @@ const features = [
 
 export function HomePage() {
   const [books, setBooks] = useState([]);
+  const [characters, setCharacters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const loadBooks = useCallback(async () => {
@@ -31,6 +32,11 @@ export function HomePage() {
     }
   }, []);
   useEffect(() => { loadBooks(); }, [loadBooks]);
+  useEffect(() => {
+    api.get("/characters")
+      .then(({ data }) => setCharacters(data.characters.filter((character) => character.imageUrl && ["original", "licensed"].includes(character.licenseStatus)).slice(0, 6)))
+      .catch(() => setCharacters([]));
+  }, []);
   const featured = books.filter((book) => book.featured);
   const trending = books.filter((book) => book.trending);
   const popular = books.filter((book) => book.popular);
@@ -43,25 +49,32 @@ export function HomePage() {
     ["Recently Added", "More from the latest additions", newestFirst.slice(8, 16)],
   ];
   return (
-    <>
-      <section className="relative isolate overflow-hidden bg-gradient-to-br from-white via-ice to-blue-100 px-5 py-14 md:py-20">
-        <div className="orb left-[8%] top-20" /><div className="orb right-[12%] top-32" />
+    <main className="bg-[#07090e] text-white">
+      <section className="relative isolate overflow-hidden bg-[radial-gradient(ellipse_at_68%_45%,rgba(22,93,255,.2),transparent_44%),linear-gradient(135deg,#07090e,#0b1020_55%,#090b12)] px-5 py-14 md:py-20">
+        <div className="orb left-[8%] top-20 !bg-royal/20" /><div className="orb right-[12%] top-32 !bg-sky/15" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[.95fr_1.05fr]">
           <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .65 }}>
-            <span className="eyebrow"><Sparkles size={16} /> A new dimension of storytelling</span>
-            <h1 className="mt-6 font-display text-5xl font-black leading-[1.05] tracking-tight text-navy md:text-7xl">Turn the page on <span className="gradient-text">ordinary.</span></h1>
-            <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">Find your next favorite story, build a library that’s yours, and enjoy every page in a cinematic reader.</p>
-            <div className="mt-8 flex flex-wrap gap-4"><Link to="/explore" className="btn-primary">Explore comics <ArrowRight size={18} /></Link><Link to="/register" className="btn-ghost">Join the community</Link></div>
-            <div className="mt-10 flex flex-wrap gap-x-8 gap-y-4 text-sm text-slate-500"><span><strong className="block text-2xl text-navy">Creator-led</strong>Stories</span><span><strong className="block text-2xl text-navy">Secure</strong>Purchases</span><span><strong className="block text-2xl text-navy">Made for</strong>Readers</span></div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-blue-300/20 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-[.18em] text-blue-200"><Sparkles size={16} /> A universe of stories</span>
+            <h1 className="mt-6 max-w-2xl font-display text-5xl font-black leading-[1.05] tracking-tight text-white md:text-7xl">Welcome to <span className="gradient-text">Doraemon Comic &amp; World</span></h1>
+            <p className="mt-6 max-w-xl text-lg leading-8 text-slate-300">Enter the magical world of comics, stories and adventures.</p>
+            <div className="mt-8 flex flex-wrap gap-4"><Link to="/explore" className="btn-primary">Explore Comics <ArrowRight size={18} /></Link><Link to="/studio" className="btn-ghost !border-white/15 !bg-white/5 !text-white hover:!border-sky hover:!text-sky"><PlayCircle size={18} /> Watch Stories</Link></div>
+            <div className="mt-10 flex flex-wrap gap-x-8 gap-y-4 text-sm text-slate-400"><span><strong className="block text-2xl text-white">Creator-led</strong>Stories</span><span><strong className="block text-2xl text-white">Secure</strong>Purchases</span><span><strong className="block text-2xl text-white">Made for</strong>Readers</span></div>
           </motion.div>
           <AnimeHero />
         </div>
       </section>
+      <section className="border-y border-white/5 bg-[#090c14] px-5 py-16 md:py-20">
+        <div className="mx-auto max-w-7xl">
+          <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-amber-300">Character gallery</p><h2 className="mt-2 text-3xl font-black tracking-tight text-white md:text-4xl">Featured characters</h2><p className="mt-2 text-sm text-slate-400">Portraits added by the admin appear here.</p></div><Link to="/world" className="flex items-center gap-2 text-sm font-bold text-sky transition hover:gap-3">Explore the world <ArrowRight size={17} /></Link></div>
+          {characters.length ? <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{characters.map((character) => <article key={character._id} className="overflow-hidden rounded-3xl border border-white/10 bg-white/[.04] shadow-xl shadow-black/20"><img src={assetUrl(character.imageUrl)} alt={character.name} loading="lazy" className="h-64 w-full object-cover" /><div className="p-5"><h3 className="text-lg font-bold text-white">{character.name}</h3><p className="mt-2 line-clamp-2 text-sm text-slate-400">{character.description || "Character profile"}</p></div></article>)}</div> : <div className="mt-8 rounded-3xl border border-dashed border-white/15 bg-white/[.03] p-8 text-center"><p className="font-semibold text-slate-200">No character portraits have been uploaded yet.</p><p className="mt-2 text-sm text-slate-400">Only admin-uploaded original or licensed character artwork will be shown here.</p></div>}
+        </div>
+      </section>
       <section className="px-5 py-16 md:py-20"><div className="mx-auto max-w-7xl">
-        {loading ? <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{[1,2,3,4].map((item) => <div key={item} className="overflow-hidden rounded-3xl border border-blue-100 bg-white"><div className="h-64 animate-pulse bg-gradient-to-br from-blue-100 to-slate-100" /><div className="space-y-3 p-5"><div className="h-4 w-1/3 animate-pulse rounded bg-blue-100" /><div className="h-6 w-3/4 animate-pulse rounded bg-blue-100" /><div className="h-4 w-full animate-pulse rounded bg-slate-100" /></div></div>)}</div> : loadError ? <div className="glass-card p-10 text-center"><BookOpen className="mx-auto text-royal" size={40} /><h2 className="mt-4 text-2xl font-black text-navy">The library is taking a moment</h2><p role="alert" className="mt-2 text-slate-500">{loadError}</p><button className="btn-primary mt-6" onClick={loadBooks}><RotateCw size={17} /> Try again</button></div> : !books.length ? <div className="glass-card overflow-hidden p-10 text-center md:p-16"><div className="mx-auto grid h-20 w-20 place-items-center rounded-3xl bg-blue-100 text-royal"><BookOpen size={36} /></div><span className="mt-6 inline-block text-xs font-bold uppercase tracking-[.2em] text-royal">A fresh chapter begins</span><h2 className="mt-3 text-3xl font-black text-navy md:text-4xl">Your next favorite story is on its way</h2><p className="mx-auto mt-3 max-w-lg text-slate-500">There aren’t any published comics just yet. When a creator publishes a book, it will appear here with its uploaded cover.</p><Link to="/explore" className="btn-ghost mt-6">Explore the library <ArrowRight size={17} /></Link></div> : rails.map(([title, description, items]) => items.length ? <div className="mb-14" key={title}><div className="flex items-end justify-between gap-4"><div><span className="text-xs font-bold uppercase tracking-[.2em] text-royal">{title}</span><h2 className="mt-2 text-3xl font-black tracking-tight text-navy md:text-4xl">{title}</h2><p className="mt-2 text-sm text-slate-500">{description}</p></div><Link to="/explore" className="mb-1 hidden shrink-0 items-center gap-2 font-bold text-royal transition hover:gap-3 md:flex">View all <ArrowRight size={18} /></Link></div><div className="mt-6 flex snap-x gap-5 overflow-x-auto pb-5">{items.map((book) => <div className="w-[260px] shrink-0 snap-start sm:w-[280px]" key={book._id}><ComicCard book={book} /></div>)}</div></div> : null)}
+        {loading ? <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{[1,2,3,4].map((item) => <div key={item} className="overflow-hidden rounded-3xl border border-white/10 bg-white/5"><div className="h-64 animate-pulse bg-gradient-to-br from-slate-800 to-slate-900" /><div className="space-y-3 p-5"><div className="h-4 w-1/3 animate-pulse rounded bg-slate-700" /><div className="h-6 w-3/4 animate-pulse rounded bg-slate-700" /><div className="h-4 w-full animate-pulse rounded bg-slate-800" /></div></div>)}</div> : loadError ? <div className="rounded-3xl border border-white/10 bg-white/5 p-10 text-center"><BookOpen className="mx-auto text-sky" size={40} /><h2 className="mt-4 text-2xl font-black text-white">The library is taking a moment</h2><p role="alert" className="mt-2 text-slate-400">{loadError}</p><button className="btn-primary mt-6" onClick={loadBooks}><RotateCw size={17} /> Try again</button></div> : !books.length ? <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-[#101827] to-[#0c1019] p-10 text-center md:p-16"><div className="mx-auto grid h-20 w-20 place-items-center rounded-3xl border border-blue-300/20 bg-blue-400/10 text-sky"><BookOpen size={36} /></div><span className="mt-6 inline-block text-xs font-bold uppercase tracking-[.2em] text-amber-300">A fresh chapter begins</span><h2 className="mt-3 text-3xl font-black text-white md:text-4xl">Your next favorite story is on its way</h2><p className="mx-auto mt-3 max-w-lg text-slate-400">There aren’t any published comics just yet. When a creator publishes a book, it will appear here with its uploaded cover.</p><Link to="/explore" className="btn-ghost mt-6 !border-white/15 !bg-white/5 !text-white hover:!border-sky hover:!text-sky">Explore the library <ArrowRight size={17} /></Link></div> : rails.map(([title, description, items]) => items.length ? <div className="mb-14" key={title}><div className="flex items-end justify-between gap-4"><div><span className="text-xs font-bold uppercase tracking-[.2em] text-amber-300">{title}</span><h2 className="mt-2 text-3xl font-black tracking-tight text-white md:text-4xl">{title}</h2><p className="mt-2 text-sm text-slate-400">{description}</p></div><Link to="/explore" className="mb-1 hidden shrink-0 items-center gap-2 font-bold text-sky transition hover:gap-3 md:flex">View all <ArrowRight size={18} /></Link></div><div className="mt-6 flex snap-x gap-5 overflow-x-auto pb-5">{items.map((book) => <div className="w-[260px] shrink-0 snap-start sm:w-[280px]" key={book._id}><ComicCard book={book} dark /></div>)}</div></div> : null)}
       </div></section>
-      <section className="bg-navy px-5 py-20 text-white"><div className="mx-auto max-w-7xl"><div className="section-heading !text-left"><span className="text-sky">Built for readers</span><h2 className="text-white">Everything your story needs</h2></div><div className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-4">{features.map(([Icon, title, text]) => <div className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl" key={title}><span className="feature-icon"><Icon /></span><h3 className="mt-5 text-xl font-bold">{title}</h3><p className="mt-3 text-sm leading-6 text-blue-100">{text}</p></div>)}</div></div></section>
-    </>
+      <section className="bg-[#0b1020] px-5 py-16 text-white md:py-20"><div className="mx-auto max-w-7xl"><div className="section-heading !text-left"><span className="!text-sky">Made for readers</span><h2 className="!text-white">A better way to enjoy every story</h2></div><div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">{features.map(([Icon, title, text]) => <div className="rounded-3xl border border-white/10 bg-white/[.04] p-6 backdrop-blur-xl" key={title}><span className="feature-icon !bg-blue-400/10 !text-sky"><Icon /></span><h3 className="mt-5 text-xl font-bold">{title}</h3><p className="mt-3 text-sm leading-6 text-slate-300">{text}</p></div>)}</div></div></section>
+      <section className="px-5 py-16 md:py-20"><div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 rounded-[2rem] border border-amber-300/20 bg-[radial-gradient(ellipse_at_80%_50%,rgba(22,93,255,.2),transparent_45%),linear-gradient(120deg,#101827,#0b1020)] p-8 md:flex-row md:items-center md:p-12"><div><span className="text-xs font-bold uppercase tracking-[.2em] text-amber-300">Premium membership</span><h2 className="mt-3 max-w-2xl text-3xl font-black text-white md:text-4xl">Make room for another adventure.</h2><p className="mt-3 max-w-xl text-slate-300">Build your library, keep your reading progress, and return to stories you love.</p></div><Link to="/register" className="btn-primary shrink-0">Become a member <ArrowRight size={18} /></Link></div></section>
+    </main>
   );
 }
 

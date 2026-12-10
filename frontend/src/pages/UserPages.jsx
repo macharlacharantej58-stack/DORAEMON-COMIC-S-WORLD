@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { BookOpen, Heart, IndianRupee, Library, TrendingUp } from "lucide-react";
+import { BookOpen, Heart, IndianRupee, Library, PlayCircle, TrendingUp } from "lucide-react";
 import api from "../services/api";
 import ComicCard from "../components/ComicCard";
 
@@ -9,8 +9,14 @@ function Stat({ label, value, icon: Icon }) { return <div className="glass-card 
 export function DashboardPage() {
   const [books, setBooks] = useState([]);
   const [data, setData] = useState({ favorites: [], progress: [] });
+  const [recentVideo, setRecentVideo] = useState(null);
   useEffect(() => { Promise.all([api.get("/books"), api.get("/user/dashboard")]).then(([a,b]) => { setBooks(a.data.books); setData(b.data); }).catch(() => {}); }, []);
-  return <div><div className="dashboard-entrance rounded-3xl bg-gradient-to-r from-navy to-royal p-8 text-white"><p className="text-sm text-blue-200">Your reading universe</p><h1 className="mt-2 text-3xl font-black">Continue your next adventure</h1><p className="mt-3 max-w-xl text-blue-100">Discover, collect, and read published comics in a cinematic experience.</p></div><div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="Published comics" value={books.length} icon={BookOpen} /><Stat label="Wishlist" value={data.favorites.length} icon={Heart} /><Stat label="Recently read" value={data.progress.length} icon={TrendingUp} /><Stat label="Library" value={data.progress.length} icon={Library} /></div><h2 className="mt-10 text-2xl font-bold text-navy">Continue reading</h2><div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{data.progress.map(({ book }) => book && <ComicCard key={book._id} book={book} />)}</div>{!data.progress.length && <p className="mt-4 text-sm text-slate-500">Your recently read comics will appear here.</p>}<h2 className="mt-10 text-2xl font-bold text-navy">Featured for you</h2><div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{books.slice(0,3).map((book) => <ComicCard key={book._id} book={book} />)}</div></div>;
+  useEffect(() => {
+    api.get("/videos").then(({ data: result }) => {
+      setRecentVideo(result.jobs.find((job) => job.status === "succeeded" && job.videoUrl) || null);
+    }).catch(() => setRecentVideo(null));
+  }, []);
+  return <div><div className="dashboard-entrance rounded-3xl bg-gradient-to-r from-navy to-royal p-8 text-white"><p className="text-sm text-blue-200">Your reading universe</p><h1 className="mt-2 text-3xl font-black">Continue your next adventure</h1><p className="mt-3 max-w-xl text-blue-100">Discover, collect, and read published comics in a cinematic experience.</p></div>{recentVideo ? <section className="glass-card mt-6 overflow-hidden !border-white/10 !bg-[#0b1020] p-5 text-white sm:p-7"><div className="mb-4 flex items-center gap-3"><PlayCircle className="text-sky" /><div><p className="text-xs font-bold uppercase tracking-[.18em] text-sky">Your latest story</p><h2 className="mt-1 text-xl font-bold text-white">{recentVideo.title}</h2></div></div><video className="max-h-[520px] w-full rounded-2xl bg-black object-contain" src={recentVideo.videoUrl} controls playsInline preload="metadata" /></section> : <section className="mt-6 flex flex-col items-start justify-between gap-5 rounded-3xl border border-blue-100 bg-white p-6 sm:flex-row sm:items-center"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-royal">Story studio</p><h2 className="mt-2 text-xl font-bold text-navy">Your video stories will appear here</h2><p className="mt-1 text-sm text-slate-500">Create a video in the studio to watch it from your dashboard.</p></div><Link to="/studio" className="btn-primary shrink-0"><PlayCircle size={18} /> Open studio</Link></section>}<div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="Published comics" value={books.length} icon={BookOpen} /><Stat label="Wishlist" value={data.favorites.length} icon={Heart} /><Stat label="Recently read" value={data.progress.length} icon={TrendingUp} /><Stat label="Library" value={data.progress.length} icon={Library} /></div><h2 className="mt-10 text-2xl font-bold text-navy">Continue reading</h2><div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{data.progress.map(({ book }) => book && <ComicCard key={book._id} book={book} />)}</div>{!data.progress.length && <p className="mt-4 text-sm text-slate-500">Your recently read comics will appear here.</p>}<h2 className="mt-10 text-2xl font-bold text-navy">Featured for you</h2><div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{books.slice(0,3).map((book) => <ComicCard key={book._id} book={book} />)}</div></div>;
 }
 
 export function WishlistPage() {

@@ -16,7 +16,7 @@ Backend: `http://localhost:5000`
 
 ## Environment
 
-Copy `backend/.env.example` and `frontend/.env.example` to `.env` files. Never commit `.env` files. The supplied MongoDB connection is intentionally stored only in the ignored local `backend/.env`.
+Copy `backend/.env.example` and `frontend/.env.example` to `.env` files. For the backend, use `backend/.env`; `dotenv/config` loads it when the backend workspace starts. Never commit `.env` files. Configure production secrets in the hosting provider's environment settings.
 
 Required production variables:
 
@@ -40,6 +40,8 @@ Required production variables:
 4. The application creates indexes and collections automatically.
 
 Use the exact URI generated for your Atlas cluster. A placeholder hostname such as `CLUSTER.mongodb.net` cannot resolve and will prevent the backend from starting. URL-encode reserved characters in the database username and password.
+
+If startup reports `bad auth`, reset or verify the database user under Atlas **Security → Database Access** (this is separate from your Atlas website login), update `MONGODB_URI` with that user's current credentials, and keep `authSource=admin` for the standard Atlas seed-list URI. Never put a real URI in `.env.example` or commit it.
 
 ## Google OAuth
 

@@ -17,11 +17,11 @@ export function PublicLayout() {
   const { user } = useAuth();
   return (
     <div className="min-h-screen bg-[#f7fbff]">
-      <header className="sticky top-0 z-40 border-b border-blue-100/70 bg-white/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#07090e]/90 text-white backdrop-blur-xl">
         <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5">
-          <Logo />
+          <Logo light />
           <nav className="hidden items-center gap-7 lg:flex">
-            {publicLinks.map(([label, to]) => <NavLink key={to} to={to} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}>{label}</NavLink>)}
+            {publicLinks.map(([label, to]) => <NavLink key={to} to={to} className={({ isActive }) => `nav-link-dark ${isActive ? "active" : ""}`}>{label}</NavLink>)}
           </nav>
           <div className="hidden items-center gap-3 lg:flex">
             {user ? <NavLink to={user.role === "admin" ? "/admin" : "/dashboard"} className="btn-primary">Open dashboard</NavLink> : <>
@@ -29,17 +29,17 @@ export function PublicLayout() {
               <NavLink to="/register" className="btn-primary">Create account</NavLink>
             </>}
           </div>
-          <button className="icon-button lg:hidden" onClick={() => setOpen(!open)} aria-label="Toggle navigation">{open ? <X /> : <Menu />}</button>
+          <button className="icon-button !text-white hover:!bg-white/10 lg:hidden" onClick={() => setOpen(!open)} aria-label="Toggle navigation">{open ? <X /> : <Menu />}</button>
         </div>
-        {open && <div className="border-t border-blue-100 bg-white p-5 lg:hidden">
-          {publicLinks.map(([label, to]) => <NavLink key={to} to={to} onClick={() => setOpen(false)} className="block rounded-xl px-4 py-3 font-semibold hover:bg-ice">{label}</NavLink>)}
+        {open && <div className="border-t border-white/10 bg-[#090c14] p-5 text-white lg:hidden">
+          {publicLinks.map(([label, to]) => <NavLink key={to} to={to} onClick={() => setOpen(false)} className="block rounded-xl px-4 py-3 font-semibold text-blue-100 hover:bg-white/5">{label}</NavLink>)}
           <NavLink to={user ? (user.role === "admin" ? "/admin" : "/dashboard") : "/login"} className="btn-primary mt-4 block text-center">{user ? "Dashboard" : "Sign in"}</NavLink>
         </div>}
       </header>
       <Outlet />
       <footer className="bg-navy px-5 py-12 text-blue-100">
         <div className="mx-auto grid max-w-7xl gap-8 md:grid-cols-3">
-          <div><Logo /><p className="mt-4 max-w-sm text-sm leading-6">A premium, original comic-reading experience powered by thoughtful AI and interactive 3D.</p></div>
+          <div><Logo light /><p className="mt-4 max-w-sm text-sm leading-6">A premium, original comic-reading experience powered by thoughtful AI and interactive 3D.</p></div>
           <div><p className="font-bold text-white">Platform</p><div className="mt-3 grid gap-2 text-sm"><NavLink to="/explore">Explore comics</NavLink><NavLink to="/world">Doraemon World</NavLink><NavLink to="/about">About us</NavLink></div></div>
           <div><p className="font-bold text-white">Contact</p><p className="mt-3 text-sm">Marcharalacharantej@gmail.com<br />+91 81061 97764</p></div>
         </div>

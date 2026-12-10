@@ -20,7 +20,7 @@ function AuthCard({ mode }) {
       const { data } = await api.post(register ? "/auth/register" : "/auth/login", form);
       setSession(data);
       navigate(location.state?.from || (data.user.role === "admin" ? "/admin" : data.user.accessPaid ? "/dashboard" : "/payment"), { replace: true });
-    } catch (err) { setError(err.response?.data?.message || "Unable to authenticate"); }
+    } catch (err) { setError(err.response?.data?.message || (err.code === "ERR_NETWORK" ? "Can't reach the API. Check the backend service and MongoDB Atlas connection." : "Unable to authenticate")); }
     finally { setBusy(false); }
   }
 
