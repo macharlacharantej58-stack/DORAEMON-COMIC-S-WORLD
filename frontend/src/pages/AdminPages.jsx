@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { BookOpen, CheckCircle2, FileText, IndianRupee, Sparkles, UploadCloud, Users } from "lucide-react";
+import { BookOpen, CheckCircle2, Download, FileText, IndianRupee, Sparkles, Trash2, UploadCloud, Users } from "lucide-react";
 import api from "../services/api";
 
 function Stat({ label, value, icon: Icon, accent }) {
@@ -34,6 +34,7 @@ export function AdminDashboard() {
         <Stat label="Total users" value={s.users} icon={Users} />
         <Stat label="Active users" value={s.activeUsers} icon={CheckCircle2} />
         <Stat label="Total comics" value={s.comics} icon={BookOpen} />
+        <Stat label="Reader storybooks" value={s.storybooks} icon={FileText} />
         <Stat label="PDF uploads" value={s.jobs} icon={FileText} />
         <Stat label="Completed conversions" value={s.completed} icon={CheckCircle2} />
         <Stat label="Pending conversions" value={s.pending} icon={UploadCloud} />
@@ -78,6 +79,11 @@ export function AdminDashboard() {
             </div>
           ))}
         </div>
+      </div>
+      <div className="glass-card mt-6 p-6">
+        <h2 className="text-lg font-bold text-navy">AI usage</h2>
+        <p className="mt-3 text-sm text-slate-600">Recorded provider tokens: {(data.aiUsage?.inputTokens || 0).toLocaleString()} input · {(data.aiUsage?.outputTokens || 0).toLocaleString()} output.</p>
+        <p className="mt-1 text-xs text-slate-500">Provider billing is authoritative; token counts are usage telemetry, not a fabricated cost estimate.</p>
       </div>
     </div>
   );
@@ -129,6 +135,67 @@ export function AdminBooks() {
   return <div><h1 className="page-title">Manage comics</h1>{message && <p className="mt-4 text-sm text-royal">{message}</p>}<div className="mt-8 grid gap-6">{books.map((book) => <div className="glass-card grid gap-4 p-6 lg:grid-cols-[180px_1fr_150px_150px_150px]" key={book._id}><div className="h-52 overflow-hidden rounded-2xl bg-blue-100">{book.coverUrl ? <img src={coverUrl(book.coverUrl)} alt={`${book.title} cover`} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-sm font-bold text-royal">Cover pending</div>}</div><div><h2 className="font-bold text-navy">{book.title}</h2><p className="text-sm text-slate-500">{book.status} · {book.generationJob?.progress || 0}%</p><a href={`/admin/books/${book._id}/preview`} className="mt-3 inline-block text-sm font-bold text-royal">Preview comic</a><div className="mt-4 grid gap-2 text-xs"><label className="flex items-center gap-2"><input type="checkbox" checked={book.featured} onChange={(event) => setBooks((items) => items.map((item) => item._id === book._id ? { ...item, featured: event.target.checked } : item))} />Featured</label><label className="flex items-center gap-2"><input type="checkbox" checked={book.trending} onChange={(event) => setBooks((items) => items.map((item) => item._id === book._id ? { ...item, trending: event.target.checked } : item))} />Trending</label><label className="flex items-center gap-2"><input type="checkbox" checked={book.popular} onChange={(event) => setBooks((items) => items.map((item) => item._id === book._id ? { ...item, popular: event.target.checked } : item))} />Popular</label></div></div><label>Book price<input className="input mt-1" type="number" value={book.bookPrice / 100} onChange={(event) => setBooks((items) => items.map((item) => item._id === book._id ? { ...item, bookPrice: Number(event.target.value) * 100 } : item))} /></label><label>Platform fee<input className="input mt-1" type="number" value={book.platformFee / 100} onChange={(event) => setBooks((items) => items.map((item) => item._id === book._id ? { ...item, platformFee: Number(event.target.value) * 100 } : item))} /></label><div><label>Discount %<input className="input mt-1" type="number" value={book.discount} onChange={(event) => setBooks((items) => items.map((item) => item._id === book._id ? { ...item, discount: Number(event.target.value) } : item))} /></label><label className="mt-3 block">Status<select className="input mt-1" value={book.status} onChange={(event) => setBooks((items) => items.map((item) => item._id === book._id ? { ...item, status: event.target.value } : item))}><option>draft</option><option>processing</option><option>published</option><option>archived</option></select></label><button className="btn-primary mt-3 w-full" onClick={() => save(book)}>Save</button></div></div>)}</div></div>;
 }
 
+export function AdminStoryBooks() {
+  const [books, setBooks] = useState([]);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    api.get("/books/storybooks/admin/all")
+      .then(({ data }) => setBooks(data.books))
+      .catch((requestError) => setError(requestError.response?.data?.message || "Unable to load storybooks."));
+  }, []);
+
+  async function download(book) {
+    setError("");
+    try {
+      const { data } = await api.get(`/books/storybooks/${book._id}/download`, { responseType: "blob" });
+      const objectUrl = URL.createObjectURL(data);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = book.sourcePdfName || `${book.title}.pdf`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Unable to download this PDF.");
+    }
+  }
+
+  async function remove(book) {
+    if (!window.confirm(`Delete "${book.title}" and its uploaded PDF?`)) return;
+    setError("");
+    try {
+      await api.delete(`/books/storybooks/${book._id}`);
+      setBooks((current) => current.filter((item) => item._id !== book._id));
+      setMessage("Storybook removed.");
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Unable to delete this storybook.");
+    }
+  }
+
+  return <div>
+    <h1 className="page-title">Reader storybooks</h1>
+    <p className="page-subtitle">Monitor private PDF uploads, AI status, OCR use, and recorded token usage.</p>
+    {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+    {message && <p role="status" className="mt-5 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-700">{message}</p>}
+    <div className="mt-8 grid gap-5">
+      {books.map((book) => {
+        const job = book.generationJob;
+        return <article className="glass-card grid gap-4 p-5 md:grid-cols-[1fr_auto]" key={book._id}>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-bold text-navy">{book.title}</h2><span className="badge bg-blue-50 text-royal">{job?.status || book.status}</span></div>
+            <p className="mt-1 truncate text-sm text-slate-500">{book.sourcePdfName} · {book.createdBy?.name || "Unknown user"} · {book.createdBy?.email || ""}</p>
+            <p className="mt-2 text-xs text-slate-500">{job?.stage || "Queued"} · {job?.progress || 0}% · {job?.sourcePdfPages || "—"} pages · {job?.ocrUsed ? "OCR" : "text extraction"}</p>
+            <p className="mt-1 text-xs text-slate-500">{(job?.inputTokens || 0).toLocaleString()} input tokens · {(job?.outputTokens || 0).toLocaleString()} output tokens{job?.generatedPages ? ` · ${job.generatedPages} book pages` : ""}</p>
+            {job?.error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{job.error}</p>}
+          </div>
+          <div className="flex items-start gap-2"><button className="btn-ghost" onClick={() => download(book)}><Download size={17} />Download PDF</button><button className="btn-ghost !border-red-200 !text-red-700" onClick={() => remove(book)} disabled={["queued", "extracting", "analyzing", "rendering"].includes(job?.status)} aria-label={`Delete ${book.title}`}><Trash2 size={17} /></button></div>
+        </article>;
+      })}
+      {!books.length && !error && <div className="glass-card p-10 text-center text-slate-500">No reader PDFs have been uploaded.</div>}
+    </div>
+  </div>;
+}
+
 export function AdminComicPreview() {
   const { id } = useParams();
   const [data, setData] = useState(null);
@@ -154,10 +221,11 @@ export function AdminPayments() {
 
 export function AdminSettings() {
   const [settings, setSettings] = useState({ platformAccessFee: 100, generationUnitLimit: 90000, generationUnitMeaning: "One AI input/output token", pdfMaxMb: 25, pdfMaxPages: 500, allowRegistration: true });
+  const [limits, setLimits] = useState({ maxPdfMb: 25, maxPdfPages: 500 });
   const [message, setMessage] = useState("");
-  useEffect(() => { api.get("/admin/settings").then(({ data }) => data.settings && setSettings(data.settings)).catch(() => {}); }, []);
+  useEffect(() => { api.get("/admin/settings").then(({ data }) => { if (data.settings) setSettings({ ...settings, ...data.settings }); if (data.limits) setLimits(data.limits); }).catch((error) => setMessage(error.response?.data?.message || "Unable to load settings.")); }, []);
   async function save(event) { event.preventDefault(); try { const { data } = await api.put("/admin/settings", settings); setSettings(data.settings); setMessage("Settings saved."); } catch (error) { setMessage(error.response?.data?.message || "Save failed"); } }
-  return <div><h1 className="page-title">Platform settings</h1><form className="glass-card mt-8 max-w-2xl grid gap-5 p-6" onSubmit={save}><label>Platform access fee (paise)<input className="input mt-1" type="number" min="1" value={settings.platformAccessFee} onChange={(event) => setSettings({ ...settings, platformAccessFee: Number(event.target.value) })} /></label><label>Generation unit limit (max 90,000)<input className="input mt-1" type="number" min="1" max="90000" value={settings.generationUnitLimit} onChange={(event) => setSettings({ ...settings, generationUnitLimit: Number(event.target.value) })} /></label><label>Generation unit definition<input className="input mt-1" value={settings.generationUnitMeaning} onChange={(event) => setSettings({ ...settings, generationUnitMeaning: event.target.value })} /></label><label>PDF maximum MB<input className="input mt-1" type="number" value={settings.pdfMaxMb} onChange={(event) => setSettings({ ...settings, pdfMaxMb: Number(event.target.value) })} /></label><label>PDF maximum pages<input className="input mt-1" type="number" value={settings.pdfMaxPages} onChange={(event) => setSettings({ ...settings, pdfMaxPages: Number(event.target.value) })} /></label><label className="flex items-center gap-3"><input type="checkbox" checked={settings.allowRegistration} onChange={(event) => setSettings({ ...settings, allowRegistration: event.target.checked })} />Allow registration</label><button className="btn-primary">Save settings</button>{message && <p className="text-sm text-slate-600">{message}</p>}</form></div>;
+  return <div><h1 className="page-title">Platform settings</h1><form className="glass-card mt-8 max-w-2xl grid gap-5 p-6" onSubmit={save}><label>Platform access fee (paise)<input className="input mt-1" type="number" min="1" value={settings.platformAccessFee} onChange={(event) => setSettings({ ...settings, platformAccessFee: Number(event.target.value) })} /></label><label>Generation unit limit (max 90,000)<input className="input mt-1" type="number" min="1" max="90000" value={settings.generationUnitLimit} onChange={(event) => setSettings({ ...settings, generationUnitLimit: Number(event.target.value) })} /></label><label>Generation unit definition<input className="input mt-1" value={settings.generationUnitMeaning} onChange={(event) => setSettings({ ...settings, generationUnitMeaning: event.target.value })} /></label><label>PDF maximum MB (server ceiling {limits.maxPdfMb} MB)<input className="input mt-1" type="number" min="1" max={limits.maxPdfMb} value={settings.pdfMaxMb} onChange={(event) => setSettings({ ...settings, pdfMaxMb: Number(event.target.value) })} /></label><label>PDF maximum pages (server ceiling {limits.maxPdfPages})<input className="input mt-1" type="number" min="1" max={limits.maxPdfPages} value={settings.pdfMaxPages} onChange={(event) => setSettings({ ...settings, pdfMaxPages: Number(event.target.value) })} /></label><label className="flex items-center gap-3"><input type="checkbox" checked={settings.allowRegistration} onChange={(event) => setSettings({ ...settings, allowRegistration: event.target.checked })} />Allow registration</label><button className="btn-primary">Save settings</button>{message && <p role="status" className="text-sm text-slate-600">{message}</p>}</form><p className="mt-3 max-w-2xl text-xs text-slate-500">The server-level PDF_MAX_MB and PDF_MAX_PAGES variables are hard ceilings. Lower per-platform limits take effect on the next upload request.</p></div>;
 }
 
 export function AdminCharacters() {

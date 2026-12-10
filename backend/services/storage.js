@@ -4,6 +4,9 @@ import path from "node:path";
 import { env } from "../config/env.js";
 
 export async function storeGeneratedImage(sourceUrl, bookId, pageNumber) {
+  const dataUri = typeof sourceUrl === "string"
+    ? sourceUrl.match(/^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/)
+    : null;
   if (env.storageProvider === "cloudinary") {
     if (!env.cloudinaryCloudName || !env.cloudinaryApiKey || !env.cloudinaryApiSecret) {
       throw new Error("Cloudinary storage credentials are not configured");
@@ -28,9 +31,14 @@ export async function storeGeneratedImage(sourceUrl, bookId, pageNumber) {
   if (env.storageProvider !== "local") throw new Error(`Unsupported storage provider: ${env.storageProvider}`);
   const directory = path.resolve("uploads/generated");
   await fs.mkdir(directory, { recursive: true });
-  const response = await fetch(sourceUrl);
-  if (!response.ok) throw new Error("Unable to download generated panel");
-  const buffer = Buffer.from(await response.arrayBuffer());
+  let buffer;
+  if (dataUri) {
+    buffer = Buffer.from(dataUri[1], "base64");
+  } else {
+    const response = await fetch(sourceUrl);
+    if (!response.ok) throw new Error("Unable to download generated panel");
+    buffer = Buffer.from(await response.arrayBuffer());
+  }
   const filename = `${bookId}-page-${pageNumber}.png`;
   await fs.writeFile(path.join(directory, filename), buffer);
   return `/uploads/generated/${filename}`;

@@ -1,0 +1,1 @@
+!function(){function e(){"u">typeof Log&&Log&&Log.LogFilterFlare&&Log.LogFilterFlare(["icemaillink"])}function n(){var n=document.querySelector("#id_currentAccount_secondary a.icEmailLink");n instanceof HTMLAnchorElement&&(n.removeEventListener("click",e,!0),n.addEventListener("click",e,!0))}n(),sj_evt.bind("id:refreshed",n,!0)}();

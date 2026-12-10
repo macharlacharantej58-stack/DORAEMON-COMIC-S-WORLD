@@ -106,7 +106,7 @@ router.get("/history", requireAuth, async (req, res, next) => {
   catch (error) { next(error); }
 });
 
-router.get("/purchases", requireAuth, requireAccess, async (req, res, next) => {
+router.get("/purchases", requireAuth, async (req, res, next) => {
   try { res.json({ purchases: await Purchase.find({ user: req.user._id, status: "active" }).populate("book") }); }
   catch (error) { next(error); }
 });

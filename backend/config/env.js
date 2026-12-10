@@ -1,5 +1,10 @@
 import "dotenv/config";
 
+function positiveInteger(value, fallback) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 const requiredInProduction = [
   "MONGODB_URI",
   "JWT_SECRET",
@@ -28,6 +33,8 @@ export const env = {
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
   openaiKey: process.env.OPENAI_API_KEY,
   openaiModel: process.env.OPENAI_MODEL || "gpt-4o-mini",
+  openaiStorybookModel: process.env.OPENAI_STORYBOOK_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini",
+  openaiOcrModel: process.env.OPENAI_OCR_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini",
   openaiImageModel: process.env.OPENAI_IMAGE_MODEL || "gpt-image-1",
   storageProvider: process.env.STORAGE_PROVIDER || "local",
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME,
@@ -41,9 +48,9 @@ export const env = {
   replicateInputOverrides: process.env.REPLICATE_VIDEO_INPUT_OVERRIDES
     ? JSON.parse(process.env.REPLICATE_VIDEO_INPUT_OVERRIDES)
     : {},
-  maxGenerationUnits: Number(process.env.AI_MAX_GENERATION_UNITS || 90000),
-  pdfMaxMb: Number(process.env.PDF_MAX_MB || 25),
-  pdfMaxPages: Number(process.env.PDF_MAX_PAGES || 500),
+  maxGenerationUnits: positiveInteger(process.env.AI_MAX_GENERATION_UNITS, 90000),
+  pdfMaxMb: positiveInteger(process.env.PDF_MAX_MB, 25),
+  pdfMaxPages: positiveInteger(process.env.PDF_MAX_PAGES, 500),
   smtp: {
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT || 587),

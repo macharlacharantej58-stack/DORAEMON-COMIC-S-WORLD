@@ -26,20 +26,23 @@ router.use(requireAuth, requireRole("admin"));
 
 router.get("/dashboard", async (req, res, next) => {
   try {
-    const [users, activeUsers, comics, jobs, videos, paidPayments, revenue] = await Promise.all([
+    const [users, activeUsers, comics, storybooks, jobs, videos, paidPayments, revenue, aiUsage] = await Promise.all([
       User.countDocuments({ role: "user" }),
       User.countDocuments({ role: "user", isActive: true }),
       Book.countDocuments(),
+      Book.countDocuments({ bookType: "storybook", isPrivate: true }),
       AIConversionJob.countDocuments(),
       VideoGenerationJob.countDocuments(),
       Payment.countDocuments({ status: "paid" }),
       Payment.aggregate([{ $match: { status: "paid" } }, { $group: { _id: null, total: { $sum: "$amount" } } }]),
+      AIConversionJob.aggregate([{ $group: { _id: null, inputTokens: { $sum: "$inputTokens" }, outputTokens: { $sum: "$outputTokens" } } }]),
     ]);
     const completed = await AIConversionJob.countDocuments({ status: "completed" });
     const pending = await AIConversionJob.countDocuments({ status: { $in: ["queued", "extracting", "analyzing", "generating_characters", "generating_panels", "rendering"] } });
     res.json({
-      stats: { users, activeUsers, comics, jobs, videos, completed, pending, paidPayments, revenue: revenue[0]?.total || 0 },
-      recentJobs: await AIConversionJob.find().sort({ createdAt: -1 }).limit(8).populate("book", "title"),
+      stats: { users, activeUsers, comics, storybooks, jobs, videos, completed, pending, paidPayments, revenue: revenue[0]?.total || 0 },
+      aiUsage: aiUsage[0] || { inputTokens: 0, outputTokens: 0 },
+      recentJobs: await AIConversionJob.find().sort({ createdAt: -1 }).limit(8).populate("book", "title").populate("createdBy", "name email"),
       recentVideos: await VideoGenerationJob.find().sort({ createdAt: -1 }).limit(8).populate("user", "name email"),
     });
   } catch (error) { next(error); }
@@ -65,7 +68,13 @@ router.get("/payments", async (req, res, next) => {
 });
 
 router.get("/settings", async (req, res, next) => {
-  try { res.json({ settings: await PlatformSettings.findOne({ key: "platform" }) }); }
+  try {
+    const settings = await PlatformSettings.findOne({ key: "platform" });
+    res.json({
+      settings,
+      limits: { maxPdfMb: env.pdfMaxMb, maxPdfPages: env.pdfMaxPages },
+    });
+  }
   catch (error) { next(error); }
 });
 
@@ -75,8 +84,8 @@ router.put("/settings", async (req, res, next) => {
       platformAccessFee: z.number().int().min(1).max(100000),
       generationUnitLimit: z.number().int().min(1).max(90000),
       generationUnitMeaning: z.string().trim().min(3),
-      pdfMaxMb: z.number().int().min(1).max(100),
-      pdfMaxPages: z.number().int().min(1).max(1000),
+      pdfMaxMb: z.number().int().min(1).max(env.pdfMaxMb),
+      pdfMaxPages: z.number().int().min(1).max(env.pdfMaxPages),
       allowRegistration: z.boolean(),
     }).parse(req.body);
     const settings = await PlatformSettings.findOneAndUpdate({ key: "platform" }, data, { upsert: true, new: true });

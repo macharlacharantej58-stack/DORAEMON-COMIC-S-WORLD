@@ -7,6 +7,7 @@ import MusicPlayer from "./components/MusicPlayer";
 const AdminDashboard = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminDashboard })));
 const AdminUpload = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminUpload })));
 const AdminBooks = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminBooks })));
+const AdminStoryBooks = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminStoryBooks })));
 const AdminUsers = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminUsers })));
 const AdminPayments = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminPayments })));
 const AdminSettings = lazy(() => import("./pages/AdminPages").then((m) => ({ default: m.AdminSettings })));
@@ -25,6 +26,8 @@ const WorldPage = lazy(() => import("./pages/PublicPages").then((m) => ({ defaul
 const AboutPage = lazy(() => import("./pages/PublicPages").then((m) => ({ default: m.AboutPage })));
 const ReaderPage = lazy(() => import("./pages/ReaderPage"));
 const DashboardPage = lazy(() => import("./pages/UserPages").then((m) => ({ default: m.DashboardPage })));
+const StoryBooksPage = lazy(() => import("./pages/StoryBooksPage"));
+const StoryBookReaderPage = lazy(() => import("./pages/StoryBookReaderPage"));
 const LibraryPage = lazy(() => import("./pages/UserPages").then((m) => ({ default: m.LibraryPage })));
 const PaymentsPage = lazy(() => import("./pages/UserPages").then((m) => ({ default: m.PaymentsPage })));
 const ProfilePage = lazy(() => import("./pages/UserPages").then((m) => ({ default: m.ProfilePage })));
@@ -53,8 +56,9 @@ export default function App() {
         <Route path="reset-password" element={<ResetPasswordPage />} />
         <Route path="admin/setup" element={<AdminSetupPage />} />
       </Route>
-      <Route element={<ProtectedRoute role="user" access><DashboardLayout /></ProtectedRoute>}>
+      <Route element={<ProtectedRoute role="user"><DashboardLayout /></ProtectedRoute>}>
         <Route path="dashboard" element={<DashboardPage />} />
+        <Route path="storybooks" element={<StoryBooksPage />} />
         <Route path="library" element={<LibraryPage />} />
         <Route path="payments" element={<PaymentsPage />} />
         <Route path="profile" element={<ProfilePage />} />
@@ -65,6 +69,7 @@ export default function App() {
         <Route path="admin" element={<AdminDashboard />} />
         <Route path="admin/upload" element={<AdminUpload />} />
         <Route path="admin/books" element={<AdminBooks />} />
+        <Route path="admin/storybooks" element={<AdminStoryBooks />} />
         <Route path="admin/books/:id/preview" element={<AdminComicPreview />} />
         <Route path="admin/characters" element={<AdminCharacters />} />
         <Route path="admin/videos" element={<VideoStudio />} />
@@ -73,6 +78,7 @@ export default function App() {
         <Route path="admin/settings" element={<AdminSettings />} />
       </Route>
       <Route path="reader/:id" element={<ProtectedRoute role="user" access><ReaderPage /></ProtectedRoute>} />
+      <Route path="storybooks/:id/read" element={<ProtectedRoute role="user"><StoryBookReaderPage /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>

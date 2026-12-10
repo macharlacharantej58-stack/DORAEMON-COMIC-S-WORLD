@@ -58,9 +58,27 @@ router.post("/google", async (req, res, next) => {
     const ticket = await new OAuth2Client(env.googleClientId).verifyIdToken({ idToken, audience: env.googleClientId });
     const payload = ticket.getPayload();
     if (!payload?.email || !payload.email_verified) return res.status(401).json({ message: "Google account email is not verified" });
-    let user = await User.findOne({ $or: [{ googleId: payload.sub }, { email: payload.email.toLowerCase() }] });
-    if (!user) user = await User.create({ name: payload.name || payload.email.split("@")[0], email: payload.email.toLowerCase(), googleId: payload.sub, avatarUrl: payload.picture, role: "user" });
-    else if (!user.googleId) { user.googleId = payload.sub; await user.save(); }
+    let user = await User.findOne({ googleId: payload.sub });
+    if (!user) {
+      user = await User.findOne({ email: payload.email.toLowerCase() });
+      if (user?.googleId && user.googleId !== payload.sub) {
+        return res.status(409).json({ message: "This account is linked to a different Google identity" });
+      }
+      if (!user) {
+        user = await User.create({
+          name: payload.name || payload.email.split("@")[0],
+          email: payload.email.toLowerCase(),
+          googleId: payload.sub,
+          avatarUrl: payload.picture,
+          role: "user",
+        });
+      } else {
+        user.googleId = payload.sub;
+        if (!user.avatarUrl && payload.picture) user.avatarUrl = payload.picture;
+        await user.save();
+      }
+    }
+    if (!user.isActive) return res.status(403).json({ message: "Account is disabled" });
     res.json({ token: signToken(user), user: publicUser(user) });
   } catch (error) { next(error); }
 });

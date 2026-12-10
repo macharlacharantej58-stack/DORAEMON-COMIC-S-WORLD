@@ -59,9 +59,30 @@ const comicPageSchema = new Schema({
 }, timestamps);
 comicPageSchema.index({ book: 1, pageNumber: 1 }, { unique: true });
 
+const storyChapterSchema = new Schema({
+  number: { type: Number, required: true },
+  title: { type: String, required: true, maxlength: 160 },
+  summary: { type: String, default: "", maxlength: 3000 },
+  firstSourcePage: { type: Number, default: 1 },
+  lastSourcePage: { type: Number, default: 1 },
+  firstReaderPage: { type: Number, default: 1 },
+  lastReaderPage: { type: Number, default: 1 },
+}, { _id: false });
+
+const storyCharacterSchema = new Schema({
+  name: { type: String, required: true, maxlength: 100 },
+  description: { type: String, default: "", maxlength: 1500 },
+  personality: { type: String, default: "", maxlength: 1000 },
+  role: { type: String, default: "", maxlength: 1000 },
+  dialogues: { type: [{ type: String, maxlength: 500 }], default: [], validate: { validator: (items) => items.length <= 5, message: "A character can contain at most five dialogue samples" } },
+}, { _id: false });
+
 const bookSchema = new Schema({
   title: { type: String, required: true, trim: true, index: true },
+  bookType: { type: String, enum: ["comic", "storybook"], default: "comic", index: true },
+  isPrivate: { type: Boolean, default: false, index: true },
   description: String,
+  summary: { type: String, default: "" },
   author: String,
   category: { type: String, index: true },
   language: { type: String, default: "English" },
@@ -69,6 +90,20 @@ const bookSchema = new Schema({
   coverUrl: String,
   originalPdfUrl: String,
   sourcePdfName: String,
+  sourcePdfSizeBytes: Number,
+  sourcePdfHash: String,
+  sourcePdfPageCount: Number,
+  rightsConfirmed: { type: Boolean, default: false },
+  chapters: {
+    type: [storyChapterSchema],
+    default: [],
+    validate: { validator: (items) => items.length <= 100, message: "A storybook can contain at most 100 chapters" },
+  },
+  storyCharacters: {
+    type: [storyCharacterSchema],
+    default: [],
+    validate: { validator: (items) => items.length <= 50, message: "A storybook can contain at most 50 characters" },
+  },
   pageLimit: { type: Number, default: 20 },
   bookPrice: { type: Number, default: 0, min: 0 },
   platformFee: { type: Number, default: 0, min: 0 },
@@ -109,10 +144,15 @@ purchaseSchema.index({ user: 1, book: 1 }, { unique: true });
 const jobSchema = new Schema({
   book: { type: Schema.Types.ObjectId, ref: "Book", required: true, index: true },
   createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  kind: { type: String, enum: ["comic", "storybook"], default: "comic", index: true },
   status: { type: String, enum: ["queued", "extracting", "analyzing", "generating_characters", "generating_panels", "rendering", "completed", "failed"], default: "queued", index: true },
   progress: { type: Number, default: 0, min: 0, max: 100 },
   stage: String,
   sourceTextLength: Number,
+  sourcePdfPages: Number,
+  ocrUsed: { type: Boolean, default: false },
+  inputTokens: { type: Number, default: 0 },
+  outputTokens: { type: Number, default: 0 },
   estimatedUnits: Number,
   generationLimit: { type: Number, required: true },
   generatedPages: { type: Number, default: 0 },
@@ -157,6 +197,19 @@ const readingProgressSchema = new Schema({
 }, timestamps);
 readingProgressSchema.index({ user: 1, book: 1 }, { unique: true });
 
+const storyBookPageSchema = new Schema({
+  book: { type: Schema.Types.ObjectId, ref: "Book", required: true, index: true },
+  pageNumber: { type: Number, required: true },
+  pageType: { type: String, enum: ["cover", "contents", "character", "story"], required: true },
+  title: { type: String, default: "", maxlength: 200 },
+  content: { type: String, default: "" },
+  chapterNumber: { type: Number, default: 0 },
+  sourcePageNumber: Number,
+  illustrationUrl: String,
+}, timestamps);
+storyBookPageSchema.index({ book: 1, pageNumber: 1 }, { unique: true });
+storyBookPageSchema.index({ book: 1, content: "text", title: "text" });
+
 const favoriteSchema = new Schema({
   user: { type: Schema.Types.ObjectId, ref: "User", required: true },
   book: { type: Schema.Types.ObjectId, ref: "Book", required: true },
@@ -188,6 +241,7 @@ export const Book = mongoose.model("Book", bookSchema);
 export const Payment = mongoose.model("Payment", paymentSchema);
 export const Purchase = mongoose.model("Purchase", purchaseSchema);
 export const AIConversionJob = mongoose.model("AIConversionJob", jobSchema);
+export const StoryBookPage = mongoose.model("StoryBookPage", storyBookPageSchema);
 export const VideoGenerationJob = mongoose.model("VideoGenerationJob", videoGenerationJobSchema);
 export const ReadingProgress = mongoose.model("ReadingProgress", readingProgressSchema);
 export const Favorite = mongoose.model("Favorite", favoriteSchema);

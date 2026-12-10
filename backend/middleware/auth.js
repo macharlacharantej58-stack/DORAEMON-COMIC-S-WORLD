@@ -11,19 +11,25 @@ export function signToken(user) {
 }
 
 export async function requireAuth(req, res, next) {
+  let payload;
   try {
     const header = req.headers.authorization;
     if (!header?.startsWith("Bearer ")) return res.status(401).json({ message: "Authentication required" });
-    const payload = jwt.verify(header.slice(7), env.jwtSecret, {
+    payload = jwt.verify(header.slice(7), env.jwtSecret, {
       issuer: "doraemon-comic-world",
       audience: "doraemon-client",
     });
+  } catch {
+    return res.status(401).json({ message: "Invalid or expired session" });
+  }
+  if (typeof payload?.sub !== "string") return res.status(401).json({ message: "Invalid or expired session" });
+  try {
     const user = await User.findById(payload.sub);
     if (!user || !user.isActive) return res.status(401).json({ message: "Account is unavailable" });
     req.user = user;
-    next();
-  } catch {
-    res.status(401).json({ message: "Invalid or expired session" });
+    return next();
+  } catch (error) {
+    return next(error);
   }
 }
 

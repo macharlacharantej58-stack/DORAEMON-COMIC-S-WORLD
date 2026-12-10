@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Menu, X, LogOut, UserRound, ShieldCheck, Compass, House, Library, CreditCard, Sparkles, Info } from "lucide-react";
+import { Menu, X, LogOut, UserRound, ShieldCheck, Compass, House, Library, CreditCard, Sparkles, Info, BookOpen } from "lucide-react";
 import Logo from "./Logo";
 import { useAuth } from "../store/auth";
 
@@ -53,8 +53,8 @@ export function DashboardLayout({ admin = false }) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const links = admin
-    ? [["Overview", "/admin", House], ["Upload PDF", "/admin/upload", Sparkles], ["Manage Comics", "/admin/books", Library], ["Characters", "/admin/characters", Sparkles], ["AI Video Studio", "/admin/videos", Sparkles], ["Users", "/admin/users", UserRound], ["Payments", "/admin/payments", CreditCard], ["Settings", "/admin/settings", ShieldCheck]]
-    : [["Home", "/dashboard", House], ["Explore", "/explore", Compass], ["AI Video Studio", "/studio", Sparkles], ["My Library", "/library", Library], ["Wishlist", "/wishlist", Sparkles], ["Payments", "/payments", CreditCard], ["Profile", "/profile", UserRound]];
+    ? [["Overview", "/admin", House], ["Upload PDF", "/admin/upload", Sparkles], ["Manage Comics", "/admin/books", Library], ["Reader Storybooks", "/admin/storybooks", BookOpen], ["Characters", "/admin/characters", Sparkles], ["AI Video Studio", "/admin/videos", Sparkles], ["Users", "/admin/users", UserRound], ["Payments", "/admin/payments", CreditCard], ["Settings", "/admin/settings", ShieldCheck]]
+    : [["Home", "/dashboard", House], ["My Storybooks", "/storybooks", BookOpen], ["Explore", "/explore", Compass], ["AI Video Studio", "/studio", Sparkles], ["My Library", "/library", Library], ["Wishlist", "/wishlist", Sparkles], ["Payments", "/payments", CreditCard], ["Profile", "/profile", UserRound]];
   return (
     <div className="min-h-screen bg-slate-50 lg:flex">
       <aside className={`fixed inset-y-0 left-0 z-50 w-72 bg-navy p-5 text-white transition-transform lg:static lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>

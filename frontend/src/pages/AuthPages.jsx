@@ -19,7 +19,7 @@ function AuthCard({ mode }) {
     try {
       const { data } = await api.post(register ? "/auth/register" : "/auth/login", form);
       setSession(data);
-      navigate(location.state?.from || (data.user.role === "admin" ? "/admin" : data.user.accessPaid ? "/dashboard" : "/payment"), { replace: true });
+      navigate(location.state?.from || (data.user.role === "admin" ? "/admin" : "/dashboard"), { replace: true });
     } catch (err) { setError(err.response?.data?.message || (err.code === "ERR_NETWORK" ? "Can't reach the API. Check the backend service and MongoDB Atlas connection." : "Unable to authenticate")); }
     finally { setBusy(false); }
   }
@@ -31,7 +31,7 @@ function AuthCard({ mode }) {
       try {
         const { data } = await api.post("/auth/google", { idToken: credential });
         setSession(data);
-        navigate(data.user.accessPaid ? "/dashboard" : "/payment");
+        navigate(data.user.role === "admin" ? "/admin" : "/dashboard");
       } catch (err) { setError(err.response?.data?.message || "Google sign-in failed"); }
     } });
     window.google.accounts.id.renderButton(document.getElementById("google-button"), { theme: "outline", size: "large", width: 360 });
