@@ -1,11 +1,10 @@
 node_modules/
 dist/
-.env
-.env.*
+.env*
 !.env.example
 backend/uploads/*
 !backend/uploads/.gitkeep
 frontend/public/dashboard-theme.mpeg
 *.log
 .DS_Store
-
+.vercel

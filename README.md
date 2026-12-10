@@ -27,6 +27,8 @@ Required production variables:
 - `GOOGLE_CLIENT_ID`: Google OAuth web client ID.
 - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
 - `OPENAI_API_KEY` and optional model names.
+- `OPENAI_STORYBOOK_MODEL` and `OPENAI_OCR_MODEL` are optional overrides for storybook analysis and scanned-PDF OCR. Both fall back to `OPENAI_MODEL`.
+- `PDF_MAX_MB`, `PDF_MAX_PAGES`, and `AI_MAX_GENERATION_UNITS` cap PDF uploads and processing.
 - `STORAGE_PROVIDER=cloudinary` plus Cloudinary credentials for durable generated-panel storage.
 - `VIDEO_PROVIDER=replicate`, `REPLICATE_API_TOKEN`, and `REPLICATE_VIDEO_MODEL` for real image-to-video generation.
 - `REPLICATE_VIDEO_IMAGE_INPUT_KEY`, `REPLICATE_VIDEO_PROMPT_INPUT_KEY`, and optional `REPLICATE_VIDEO_INPUT_OVERRIDES` for provider model input compatibility.
@@ -54,6 +56,14 @@ Create a Razorpay account and use test keys for development. Configure the webho
 ## OpenAI
 
 Set `OPENAI_API_KEY`. The converter uses a text model to produce a structured comic script and an image model for panel artwork. If credentials are absent, jobs fail explicitly and never report completion.
+
+### Private PDF storybooks
+
+Signed-in readers can access the dashboard and existing private storybooks without purchasing platform access. Uploading a PDF and optional AI assistance/illustrations still require platform access and a configured OpenAI API key. The upload API verifies the PDF signature, records the user's rights confirmation, keeps the original PDF outside static web hosting, and stores extracted pages privately in MongoDB. OCR is attempted when text extraction is sparse; if the provider reports a truncated OCR response, generation fails rather than publishing an incomplete transcription. PDF uploads and provider-side AI processing are asynchronous and can fail if the service restarts during a job; retry failed jobs from **My storybooks**.
+
+Set `PDF_MAX_MB`, `PDF_MAX_PAGES`, and `AI_MAX_GENERATION_UNITS` in the backend environment to set hard ceilings. Admin settings may lower these ceilings, not exceed them. `OPENAI_STORYBOOK_MODEL` and `OPENAI_OCR_MODEL` can override `OPENAI_MODEL` when the selected account/model supports the Responses API and PDF input.
+
+Private PDFs are stored at `backend/uploads/private-pdfs` and are never exposed by the static frontend. Local disk is suitable only when the host preserves this directory; on ephemeral hosts such as Render, attach a persistent disk at the backend upload directory or implement private object storage before production use. Configure Atlas Network Access, database users, and `MONGODB_URI` independently. AI image generation requires the existing configured storage provider and is optional.
 
 ## Cinematic video generation
 
@@ -85,4 +95,4 @@ Open `/admin/setup`, enter `ADMIN_SETUP_TOKEN`, and create the first administrat
 
 ## Asset policy
 
-The included 3D mascot and character profiles are original placeholders. Supply only licensed artwork, audio, and GLB/GLTF models. The music is generated in-browser from original synthesized tones and starts only after user interaction.
+The included 3D mascot and character profiles are original placeholders. Supply only licensed artwork, audio, and GLB/GLTF models. Dashboard background audio uses the user-supplied `frontend/public/assets/background-song.mp3`; browsers may require a user interaction before playback.
