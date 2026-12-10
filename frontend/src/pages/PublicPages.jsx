@@ -19,6 +19,7 @@ export function HomePage() {
   const [characters, setCharacters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [heroVideoUnavailable, setHeroVideoUnavailable] = useState(false);
   const loadBooks = useCallback(async () => {
     setLoading(true);
     setLoadError("");
@@ -50,9 +51,23 @@ export function HomePage() {
   ];
   return (
     <main className="bg-[#07090e] text-white">
-      <section className="relative isolate overflow-hidden bg-[radial-gradient(ellipse_at_68%_45%,rgba(22,93,255,.2),transparent_44%),linear-gradient(135deg,#07090e,#0b1020_55%,#090b12)] px-5 py-14 md:py-20">
-        <div className="orb left-[8%] top-20 !bg-royal/20" /><div className="orb right-[12%] top-32 !bg-sky/15" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[.95fr_1.05fr]">
+      <section className="relative isolate overflow-hidden bg-[#07090e] px-5 py-14 md:py-20">
+        {!heroVideoUnavailable && <video
+          className="absolute inset-0 z-0 h-full w-full object-cover"
+          src="/assets/hero-video.mp4"
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          aria-hidden="true"
+          tabIndex={-1}
+          onError={() => setHeroVideoUnavailable(true)}
+        />}
+        <div className="absolute inset-0 z-[1] bg-[#07090e]/75" />
+        <div className="absolute inset-0 z-[2] bg-gradient-to-r from-[#07090e]/90 via-[#07090e]/65 to-[#07090e]/45" />
+        <div className="orb left-[8%] top-20 z-[3] !bg-royal/20" /><div className="orb right-[12%] top-32 z-[3] !bg-sky/15" />
+        <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[.95fr_1.05fr]">
           <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .65 }}>
             <span className="inline-flex items-center gap-2 rounded-full border border-blue-300/20 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-[.18em] text-blue-200"><Sparkles size={16} /> A universe of stories</span>
             <h1 className="mt-6 max-w-2xl font-display text-5xl font-black leading-[1.05] tracking-tight text-white md:text-7xl">Welcome to <span className="gradient-text">Doraemon Comic &amp; World</span></h1>

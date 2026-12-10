@@ -10,14 +10,26 @@ function Stat({ label, value, icon: Icon, accent }) {
 
 export function AdminDashboard() {
   const [data, setData] = useState(null);
+  const [coverUnavailable, setCoverUnavailable] = useState(false);
   useEffect(() => { api.get("/admin/dashboard").then(({ data }) => setData(data)).catch(() => setData(null)); }, []);
   if (!data) return <div className="glass-card p-10 text-center">Loading dashboard...</div>;
   const s = data.stats;
   const chart = [{ name: "Users", value: s.users }, { name: "Comics", value: s.comics }, { name: "Jobs", value: s.jobs }, { name: "Videos", value: s.videos }, { name: "Completed", value: s.completed }];
   return (
     <div>
-      <h1 className="page-title">Admin overview</h1>
-      <p className="page-subtitle">Monitor platform activity and AI conversion health.</p>
+      <div className="dashboard-entrance grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-navy to-royal p-6 text-white sm:grid-cols-[1fr_auto] sm:p-8">
+        <div>
+          <p className="text-sm text-blue-200">Doraemon Comic & World</p>
+          <h1 className="mt-2 text-3xl font-black">Admin overview</h1>
+          <p className="mt-3 max-w-xl text-blue-100">Monitor platform activity and AI conversion health.</p>
+        </div>
+        {!coverUnavailable ? <img
+          src="/assets/comic-cover.png"
+          alt="Doraemon comic artwork"
+          onError={() => setCoverUnavailable(true)}
+          className="mx-auto max-h-40 w-full max-w-40 rounded-2xl object-contain drop-shadow-2xl sm:mx-0"
+        /> : <div className="grid h-32 w-32 place-items-center rounded-2xl border border-dashed border-white/30 text-center text-xs text-blue-100">Comic artwork unavailable</div>}
+      </div>
       <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Total users" value={s.users} icon={Users} />
         <Stat label="Active users" value={s.activeUsers} icon={CheckCircle2} />

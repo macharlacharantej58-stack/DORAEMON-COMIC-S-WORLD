@@ -10,13 +10,35 @@ export function DashboardPage() {
   const [books, setBooks] = useState([]);
   const [data, setData] = useState({ favorites: [], progress: [] });
   const [recentVideo, setRecentVideo] = useState(null);
+  const [coverUnavailable, setCoverUnavailable] = useState(false);
   useEffect(() => { Promise.all([api.get("/books"), api.get("/user/dashboard")]).then(([a,b]) => { setBooks(a.data.books); setData(b.data); }).catch(() => {}); }, []);
   useEffect(() => {
     api.get("/videos").then(({ data: result }) => {
       setRecentVideo(result.jobs.find((job) => job.status === "succeeded" && job.videoUrl) || null);
     }).catch(() => setRecentVideo(null));
   }, []);
-  return <div><div className="dashboard-entrance rounded-3xl bg-gradient-to-r from-navy to-royal p-8 text-white"><p className="text-sm text-blue-200">Your reading universe</p><h1 className="mt-2 text-3xl font-black">Continue your next adventure</h1><p className="mt-3 max-w-xl text-blue-100">Discover, collect, and read published comics in a cinematic experience.</p></div>{recentVideo ? <section className="glass-card mt-6 overflow-hidden !border-white/10 !bg-[#0b1020] p-5 text-white sm:p-7"><div className="mb-4 flex items-center gap-3"><PlayCircle className="text-sky" /><div><p className="text-xs font-bold uppercase tracking-[.18em] text-sky">Your latest story</p><h2 className="mt-1 text-xl font-bold text-white">{recentVideo.title}</h2></div></div><video className="max-h-[520px] w-full rounded-2xl bg-black object-contain" src={recentVideo.videoUrl} controls playsInline preload="metadata" /></section> : <section className="mt-6 flex flex-col items-start justify-between gap-5 rounded-3xl border border-blue-100 bg-white p-6 sm:flex-row sm:items-center"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-royal">Story studio</p><h2 className="mt-2 text-xl font-bold text-navy">Your video stories will appear here</h2><p className="mt-1 text-sm text-slate-500">Create a video in the studio to watch it from your dashboard.</p></div><Link to="/studio" className="btn-primary shrink-0"><PlayCircle size={18} /> Open studio</Link></section>}<div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="Published comics" value={books.length} icon={BookOpen} /><Stat label="Wishlist" value={data.favorites.length} icon={Heart} /><Stat label="Recently read" value={data.progress.length} icon={TrendingUp} /><Stat label="Library" value={data.progress.length} icon={Library} /></div><h2 className="mt-10 text-2xl font-bold text-navy">Continue reading</h2><div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{data.progress.map(({ book }) => book && <ComicCard key={book._id} book={book} />)}</div>{!data.progress.length && <p className="mt-4 text-sm text-slate-500">Your recently read comics will appear here.</p>}<h2 className="mt-10 text-2xl font-bold text-navy">Featured for you</h2><div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{books.slice(0,3).map((book) => <ComicCard key={book._id} book={book} />)}</div></div>;
+  return <div>
+    <div className="dashboard-entrance grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-navy to-royal p-6 text-white sm:grid-cols-[1fr_auto] sm:p-8">
+      <div>
+        <p className="text-sm text-blue-200">Your reading universe</p>
+        <h1 className="mt-2 text-3xl font-black">Continue your next adventure</h1>
+        <p className="mt-3 max-w-xl text-blue-100">Discover, collect, and read published comics in a cinematic experience.</p>
+      </div>
+      {!coverUnavailable ? <img
+        src="/assets/comic-cover.png"
+        alt="Doraemon comic artwork"
+        onError={() => setCoverUnavailable(true)}
+        className="mx-auto max-h-40 w-full max-w-40 rounded-2xl object-contain drop-shadow-2xl sm:mx-0"
+      /> : <div className="grid h-32 w-32 place-items-center rounded-2xl border border-dashed border-white/30 text-center text-xs text-blue-100">Comic artwork unavailable</div>}
+    </div>
+    {recentVideo ? <section className="glass-card mt-6 overflow-hidden !border-white/10 !bg-[#0b1020] p-5 text-white sm:p-7"><div className="mb-4 flex items-center gap-3"><PlayCircle className="text-sky" /><div><p className="text-xs font-bold uppercase tracking-[.18em] text-sky">Your latest story</p><h2 className="mt-1 text-xl font-bold text-white">{recentVideo.title}</h2></div></div><video className="max-h-[520px] w-full rounded-2xl bg-black object-contain" src={recentVideo.videoUrl} controls playsInline preload="metadata" /></section> : <section className="mt-6 flex flex-col items-start justify-between gap-5 rounded-3xl border border-blue-100 bg-white p-6 sm:flex-row sm:items-center"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-royal">Story studio</p><h2 className="mt-2 text-xl font-bold text-navy">Your video stories will appear here</h2><p className="mt-1 text-sm text-slate-500">Create a video in the studio to watch it from your dashboard.</p></div><Link to="/studio" className="btn-primary shrink-0"><PlayCircle size={18} /> Open studio</Link></section>}
+    <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="Published comics" value={books.length} icon={BookOpen} /><Stat label="Wishlist" value={data.favorites.length} icon={Heart} /><Stat label="Recently read" value={data.progress.length} icon={TrendingUp} /><Stat label="Library" value={data.progress.length} icon={Library} /></div>
+    <h2 className="mt-10 text-2xl font-bold text-navy">Continue reading</h2>
+    <div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{data.progress.map(({ book }) => book && <ComicCard key={book._id} book={book} />)}</div>
+    {!data.progress.length && <p className="mt-4 text-sm text-slate-500">Your recently read comics will appear here.</p>}
+    <h2 className="mt-10 text-2xl font-bold text-navy">Featured for you</h2>
+    <div className="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{books.slice(0,3).map((book) => <ComicCard key={book._id} book={book} />)}</div>
+  </div>;
 }
 
 export function WishlistPage() {
