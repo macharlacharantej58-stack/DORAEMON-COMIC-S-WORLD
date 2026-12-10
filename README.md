@@ -39,6 +39,8 @@ Required production variables:
 3. Set `MONGODB_URI` in the backend environment.
 4. The application creates indexes and collections automatically.
 
+Use the exact URI generated for your Atlas cluster. A placeholder hostname such as `CLUSTER.mongodb.net` cannot resolve and will prevent the backend from starting. URL-encode reserved characters in the database username and password.
+
 ## Google OAuth
 
 Create a Google OAuth Web application. Add the frontend origin and `http://localhost:5000/api/auth/google/callback` as authorized origins/redirects. Set `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID`. The backend verifies Google ID tokens server-side.
