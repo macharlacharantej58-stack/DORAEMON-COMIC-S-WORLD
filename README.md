@@ -23,7 +23,7 @@ Required production variables:
 - `MONGODB_URI`: MongoDB Atlas connection string.
 - `JWT_SECRET`: long random signing secret.
 - `ADMIN_SETUP_TOKEN`: long random token used only for the first admin.
-- `CLIENT_URL`: comma-separated exact frontend origins, such as `http://localhost:5173,http://127.0.0.1:5173`.
+- `CLIENT_URL`: comma-separated exact frontend origins, such as `http://localhost:5173,http://127.0.0.1:5173`. The API also allows this project's immutable Vercel deployment URLs.
 - `GOOGLE_CLIENT_ID`: Google OAuth web client ID.
 - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` for individual book purchases.
 - `CASHFREE_WEBHOOK_SECRET` for verifying the ₹1 platform-entry payment-link webhook.
