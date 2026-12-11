@@ -50,6 +50,7 @@ export default function App() {
         <Route path="about" element={<AboutPage />} />
         <Route path="book/:id" element={<BookPage />} />
         <Route path="payment" element={<ProtectedRoute><PaymentPage /></ProtectedRoute>} />
+        <Route path="payment/return" element={<ProtectedRoute><PaymentPage /></ProtectedRoute>} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
         <Route path="forgot-password" element={<ForgotPasswordPage />} />

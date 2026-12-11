@@ -81,14 +81,14 @@ router.get("/settings", async (req, res, next) => {
 router.put("/settings", async (req, res, next) => {
   try {
     const data = z.object({
-      platformAccessFee: z.number().int().min(1).max(100000),
+      platformAccessFee: z.number().int().min(1).max(100000).optional(),
       generationUnitLimit: z.number().int().min(1).max(90000),
       generationUnitMeaning: z.string().trim().min(3),
       pdfMaxMb: z.number().int().min(1).max(env.pdfMaxMb),
       pdfMaxPages: z.number().int().min(1).max(env.pdfMaxPages),
       allowRegistration: z.boolean(),
     }).parse(req.body);
-    const settings = await PlatformSettings.findOneAndUpdate({ key: "platform" }, data, { upsert: true, new: true });
+    const settings = await PlatformSettings.findOneAndUpdate({ key: "platform" }, { ...data, platformAccessFee: 100 }, { upsert: true, new: true });
     res.json({ settings });
   } catch (error) { next(error); }
 });

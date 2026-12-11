@@ -119,7 +119,8 @@ const bookSchema = new Schema({
 }, timestamps);
 
 const paymentSchema = new Schema({
-  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  user: { type: Schema.Types.ObjectId, ref: "User", required: function requiredForRazorpay() { return this.provider !== "cashfree"; }, index: true },
+  provider: { type: String, enum: ["razorpay", "cashfree"], default: "razorpay", required: true },
   purpose: { type: String, enum: ["platform_access", "book_purchase"], required: true, index: true },
   book: { type: Schema.Types.ObjectId, ref: "Book" },
   amount: { type: Number, required: true, min: 1 },
@@ -127,6 +128,9 @@ const paymentSchema = new Schema({
   razorpayOrderId: { type: String, required: true, unique: true },
   razorpayPaymentId: { type: String, sparse: true, unique: true },
   razorpaySignature: String,
+  cashfreeOrderId: String,
+  cashfreeTransactionId: { type: String, sparse: true, unique: true },
+  cashfreeCustomerEmail: { type: String, lowercase: true, trim: true, index: true },
   status: { type: String, enum: ["created", "paid", "failed", "cancelled"], default: "created", index: true },
   failureReason: String,
   verifiedAt: Date,

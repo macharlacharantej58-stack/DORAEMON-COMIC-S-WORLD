@@ -3,8 +3,9 @@ import Razorpay from "razorpay";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { requireAccess, requireAuth } from "../middleware/auth.js";
-import { Book, Payment, PlatformSettings, Purchase, User } from "../models/index.js";
+import { Book, Payment, Purchase, User } from "../models/index.js";
 import { verifySignature } from "../utils/signature.js";
+import { getVerifiedCashfreeEntryPayment, verifyCashfreeWebhookSignature } from "../utils/cashfree.js";
 
 const router = Router();
 
@@ -13,17 +14,8 @@ function razorpay() {
   return new Razorpay({ key_id: env.razorpayKeyId, key_secret: env.razorpayKeySecret });
 }
 
-router.post("/access/order", requireAuth, async (req, res, next) => {
-  try {
-    if (req.user.accessPaid) return res.status(409).json({ message: "Platform access is already active" });
-    const settings = await PlatformSettings.findOne({ key: "platform" });
-    const amount = settings?.platformAccessFee || 100;
-    const existing = await Payment.findOne({ user: req.user._id, purpose: "platform_access", status: "created" });
-    if (existing) return res.json({ order: { id: existing.razorpayOrderId, amount, currency: "INR" }, keyId: env.razorpayKeyId });
-    const order = await razorpay().orders.create({ amount, currency: "INR", receipt: `access_${req.user._id}` });
-    await Payment.create({ user: req.user._id, purpose: "platform_access", amount, razorpayOrderId: order.id });
-    res.json({ order: { id: order.id, amount, currency: "INR" }, keyId: env.razorpayKeyId });
-  } catch (error) { next(error); }
+router.post("/access/order", requireAuth, (req, res) => {
+  res.status(410).json({ message: "Platform entry is paid through the Cashfree payment link" });
 });
 
 router.post("/verify", requireAuth, async (req, res, next) => {
@@ -31,6 +23,7 @@ router.post("/verify", requireAuth, async (req, res, next) => {
     const data = z.object({ razorpay_order_id: z.string(), razorpay_payment_id: z.string(), razorpay_signature: z.string() }).parse(req.body);
     const payment = await Payment.findOne({ razorpayOrderId: data.razorpay_order_id, user: req.user._id });
     if (!payment) return res.status(404).json({ message: "Payment order not found" });
+    if (payment.purpose === "platform_access") return res.status(410).json({ message: "Platform entry is verified through Cashfree" });
     if (payment.status === "paid") return res.json({ verified: true, payment });
     const valid = verifySignature(`${data.razorpay_order_id}|${data.razorpay_payment_id}`, data.razorpay_signature, env.razorpayKeySecret);
     if (!valid) return res.status(400).json({ message: "Payment signature verification failed" });
@@ -39,14 +32,34 @@ router.post("/verify", requireAuth, async (req, res, next) => {
     payment.razorpaySignature = data.razorpay_signature;
     payment.verifiedAt = new Date();
     await payment.save();
-    if (payment.purpose === "platform_access") {
-      req.user.accessPaid = true;
-      req.user.accessPaymentId = payment._id;
-      await req.user.save();
-    } else {
-      await Purchase.findOneAndUpdate({ user: req.user._id, book: payment.book }, { user: req.user._id, book: payment.book, payment: payment._id, amount: payment.amount }, { upsert: true, new: true });
-    }
+    await Purchase.findOneAndUpdate(
+      { user: req.user._id, book: payment.book },
+      { user: req.user._id, book: payment.book, payment: payment._id, amount: payment.amount },
+      { upsert: true, new: true },
+    );
     res.json({ verified: true, payment });
+  } catch (error) { next(error); }
+});
+
+router.get("/access/status", requireAuth, async (req, res, next) => {
+  try {
+    if (!req.user.accessPaid) {
+      const payment = await Payment.findOne({
+        provider: "cashfree",
+        purpose: "platform_access",
+        status: "paid",
+        cashfreeCustomerEmail: req.user.email,
+        $or: [{ user: req.user._id }, { user: null }],
+      });
+      if (payment) {
+        payment.user = req.user._id;
+        await payment.save();
+        req.user.accessPaid = true;
+        req.user.accessPaymentId = payment._id;
+        await req.user.save();
+      }
+    }
+    res.json({ verified: req.user.accessPaid });
   } catch (error) { next(error); }
 });
 
@@ -98,6 +111,61 @@ router.post("/webhook", async (req, res, next) => {
       await Payment.findOneAndUpdate({ razorpayOrderId: event.payload?.payment?.entity?.order_id }, { status: "failed", failureReason: event.payload?.payment?.entity?.error_description });
     }
     res.json({ received: true });
+  } catch (error) { next(error); }
+});
+
+router.post("/cashfree/webhook", async (req, res, next) => {
+  try {
+    if (!env.cashfreeWebhookSecret) return res.status(503).json({ message: "Cashfree webhook secret is not configured" });
+    const rawBody = req.body;
+    const signature = req.headers["x-webhook-signature"];
+    const timestamp = req.headers["x-webhook-timestamp"];
+    if (!verifyCashfreeWebhookSignature(rawBody, signature, timestamp, env.cashfreeWebhookSecret)) {
+      return res.status(401).json({ message: "Invalid Cashfree webhook signature" });
+    }
+
+    let event;
+    try {
+      event = JSON.parse(rawBody.toString("utf8"));
+    } catch {
+      return res.status(400).json({ message: "Invalid Cashfree webhook payload" });
+    }
+    const details = getVerifiedCashfreeEntryPayment(event);
+    if (!details) return res.json({ received: true, processed: false });
+    if (!details.orderId) return res.status(400).json({ message: "Cashfree order ID is missing" });
+
+    const email = z.string().email().safeParse(details.customerEmail);
+    const customerEmail = email.success ? email.data.toLowerCase() : undefined;
+    const user = customerEmail ? await User.findOne({ email: customerEmail, isActive: true }) : null;
+    const payment = await Payment.findOneAndUpdate(
+      { provider: "cashfree", cashfreeTransactionId: details.transactionId },
+      {
+        $setOnInsert: {
+          ...(user ? { user: user._id } : {}),
+          provider: "cashfree",
+          purpose: "platform_access",
+          amount: 100,
+          currency: "INR",
+          razorpayOrderId: `cashfree_${details.transactionId}`,
+          cashfreeOrderId: details.orderId,
+          status: "paid",
+          verifiedAt: new Date(),
+        },
+        ...(customerEmail ? { $set: { cashfreeCustomerEmail: customerEmail } } : {}),
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+
+    if (user && (!payment.user || payment.user.equals(user._id))) {
+      payment.user = user._id;
+      await payment.save();
+      if (!user.accessPaid) {
+        user.accessPaid = true;
+        user.accessPaymentId = payment._id;
+        await user.save();
+      }
+    }
+    res.json({ received: true, processed: true });
   } catch (error) { next(error); }
 });
 

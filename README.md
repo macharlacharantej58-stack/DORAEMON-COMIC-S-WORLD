@@ -1,6 +1,6 @@
 # Doraemon Comic & World
 
-A production-oriented MERN platform for secure comic publishing, AI-assisted PDF conversion, verified Razorpay payments, and interactive 3D reading.
+A production-oriented MERN platform for secure comic publishing, AI-assisted PDF conversion, verified Cashfree entry payments, Razorpay book purchases, and interactive 3D reading.
 
 ## Commands
 
@@ -25,7 +25,8 @@ Required production variables:
 - `ADMIN_SETUP_TOKEN`: long random token used only for the first admin.
 - `CLIENT_URL`: exact frontend origin.
 - `GOOGLE_CLIENT_ID`: Google OAuth web client ID.
-- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` for individual book purchases.
+- `CASHFREE_WEBHOOK_SECRET` for verifying the ₹1 platform-entry payment-link webhook.
 - `OPENAI_API_KEY` and optional model names.
 - `OPENAI_STORYBOOK_MODEL` and `OPENAI_OCR_MODEL` are optional overrides for storybook analysis and scanned-PDF OCR. Both fall back to `OPENAI_MODEL`.
 - `PDF_MAX_MB`, `PDF_MAX_PAGES`, and `AI_MAX_GENERATION_UNITS` cap PDF uploads and processing.
@@ -49,9 +50,15 @@ If startup reports `bad auth`, reset or verify the database user under Atlas **S
 
 Create a Google OAuth Web application. Add the frontend origin and `http://localhost:5000/api/auth/google/callback` as authorized origins/redirects. Set `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID`. The backend verifies Google ID tokens server-side.
 
+## Cashfree platform entry
+
+The welcome screen uses the fixed ₹1 payment link `https://payments.cashfree.com/links/pbes4uq3gpr0_e9H4`. In Cashfree, configure a Payment Link Event webhook to `https://YOUR_API/api/payments/cashfree/webhook` and set `CASHFREE_WEBHOOK_SECRET` to the Cashfree PG secret key. The backend verifies the HMAC signature over the raw webhook body, accepts only a fully paid INR 1.00 event for this exact payment link, and enables access only for the matching account email. The payer should use the same email as their Doraemon Comic World account.
+
+Set the Cashfree payment link's return URL to `https://YOUR_FRONTEND/payment/return`. The return page only polls the backend; it never grants access from browser query parameters or a checkout redirect. If webhook verification has not completed yet, the page keeps the comics locked and lets the user retry/check again.
+
 ## Razorpay
 
-Create a Razorpay account and use test keys for development. Configure the webhook to `https://YOUR_API/api/payments/webhook` with `payment.failed`. Set all three Razorpay variables. The backend verifies checkout signatures and never trusts frontend payment success. Razorpay's current minimum transaction rules must be checked before enabling live ₹1 transactions.
+Create a Razorpay account and use test keys for development. Configure the webhook to `https://YOUR_API/api/payments/webhook` with `payment.failed`. Set all three Razorpay variables. The backend continues to verify book-purchase checkout signatures and never trusts frontend payment success. Platform entry is handled only through Cashfree.
 
 ## OpenAI
 
@@ -89,8 +96,8 @@ Open `/admin/setup`, enter `ADMIN_SETUP_TOKEN`, and create the first administrat
 ## Deployment
 
 - **Vercel:** import the repository, use `vercel.json`, set `VITE_API_URL` to the Render API URL, and set `VITE_GOOGLE_CLIENT_ID`.
-- **Render:** use `render.yaml`, set the MongoDB URI, client URL, OAuth, Razorpay, OpenAI, and SMTP secrets. Render must run the backend from `backend`.
-- Configure Razorpay's webhook URL after deployment.
+- **Render:** use `render.yaml`, set the MongoDB URI, client URL, OAuth, Cashfree webhook, Razorpay, OpenAI, and SMTP secrets. Render must run the backend from `backend`.
+- Configure Razorpay's webhook URL and Cashfree's Payment Link Event webhook after deployment.
 - Use HTTPS for both origins and add the deployed frontend origin to Google OAuth and CORS.
 
 ## Asset policy

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Bot, BookOpen, Globe2, PlayCircle, RotateCw, Search, ShieldCheck, Sparkles, WandSparkles } from "lucide-react";
+import { ArrowRight, Bot, BookOpen, CreditCard, Globe2, PlayCircle, RotateCw, Search, ShieldCheck, Sparkles, WandSparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "../services/api";
 import ComicCard from "../components/ComicCard";
 import CinematicWorld from "../components/CinematicWorld";
 import AnimeHero from "../components/AnimeHero";
+import { CASHFREE_ENTRY_PAYMENT_URL } from "../services/payment";
 
 const features = [
   [Bot, "AI Comic Conversion", "Turn long-form stories into structured, illustrated comic narratives."],
@@ -74,6 +75,24 @@ export function HomePage() {
             <p className="mt-6 max-w-xl text-lg leading-8 text-slate-300">Enter the magical world of comics, stories and adventures.</p>
             <div className="mt-8 flex flex-wrap gap-4"><Link to="/explore" className="btn-primary">Explore Comics <ArrowRight size={18} /></Link><Link to="/studio" className="btn-ghost !border-white/15 !bg-white/5 !text-white hover:!border-sky hover:!text-sky"><PlayCircle size={18} /> Watch Stories</Link></div>
             <div className="mt-10 flex flex-wrap gap-x-8 gap-y-4 text-sm text-slate-400"><span><strong className="block text-2xl text-white">Creator-led</strong>Stories</span><span><strong className="block text-2xl text-white">Secure</strong>Purchases</span><span><strong className="block text-2xl text-white">Made for</strong>Readers</span></div>
+            <motion.div
+              initial={{ opacity: 0, y: 22 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: .6, delay: .25 }}
+              className="mt-9 max-w-xl rounded-[1.75rem] border border-sky-300/25 bg-gradient-to-br from-blue-950/90 via-blue-900/80 to-sky-900/70 p-6 shadow-[0_18px_70px_rgba(14,116,230,.22)] backdrop-blur-xl sm:p-7"
+            >
+              <span className="inline-flex items-center gap-2 rounded-full border border-sky-200/20 bg-white/10 px-3 py-1.5 text-xs font-bold tracking-wide text-sky-100"><CreditCard size={15} /> Secure Cashfree entry</span>
+              <p className="mt-4 text-sm font-bold text-blue-100">🎬 Welcome to Doraemon Comic World!</p>
+              <h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">Unlock the Comic World</h2>
+              <p className="mt-2 text-blue-100">Entry Fee: <strong className="text-white">₹1 Only</strong></p>
+              <a
+                href={CASHFREE_ENTRY_PAYMENT_URL}
+                className="mt-5 flex min-h-14 w-full items-center justify-center rounded-2xl bg-gradient-to-r from-blue-500 via-blue-600 to-sky-500 px-5 py-4 text-center text-base font-black tracking-wide text-white shadow-[0_0_30px_rgba(56,189,248,.42)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_0_44px_rgba(56,189,248,.65)] active:translate-y-0 active:scale-[.98] sm:text-lg"
+              >
+                PAY ₹1 &amp; ENTER
+              </a>
+              <p className="mt-3 text-center text-xs font-medium text-blue-100/80">Powered by Cashfree</p>
+            </motion.div>
           </motion.div>
           <AnimeHero />
         </div>
