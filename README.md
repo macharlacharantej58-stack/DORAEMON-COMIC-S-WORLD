@@ -23,7 +23,7 @@ Required production variables:
 - `MONGODB_URI`: MongoDB Atlas connection string.
 - `JWT_SECRET`: long random signing secret.
 - `ADMIN_SETUP_TOKEN`: long random token used only for the first admin.
-- `CLIENT_URL`: exact frontend origin.
+- `CLIENT_URL`: comma-separated exact frontend origins, such as `http://localhost:5173,http://127.0.0.1:5173`.
 - `GOOGLE_CLIENT_ID`: Google OAuth web client ID.
 - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` for individual book purchases.
 - `CASHFREE_WEBHOOK_SECRET` for verifying the ₹1 platform-entry payment-link webhook.
@@ -96,9 +96,9 @@ Open `/admin/setup`, enter `ADMIN_SETUP_TOKEN`, and create the first administrat
 ## Deployment
 
 - **Vercel:** import the repository, use `vercel.json`, set `VITE_API_URL` to the Render API URL, and set `VITE_GOOGLE_CLIENT_ID`.
-- **Render:** use `render.yaml`, set the MongoDB URI, client URL, OAuth, Cashfree webhook, Razorpay, OpenAI, and SMTP secrets. Render must run the backend from `backend`.
+- **Render:** use `render.yaml`, set the MongoDB URI, comma-separated client origins, OAuth, Cashfree webhook, Razorpay, OpenAI, and SMTP secrets. Render must run the backend from `backend`.
 - Configure Razorpay's webhook URL and Cashfree's Payment Link Event webhook after deployment.
-- Use HTTPS for both origins and add the deployed frontend origin to Google OAuth and CORS.
+- Use HTTPS for production and add the deployed frontend origin to Google OAuth and `CLIENT_URL`.
 
 ## Asset policy
 
