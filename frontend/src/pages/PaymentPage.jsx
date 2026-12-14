@@ -5,8 +5,17 @@ import api from "../services/api";
 import { CASHFREE_ENTRY_PAYMENT_URL } from "../services/payment";
 import { useAuth } from "../store/auth";
 
+function statusMessage(status) {
+  if (status === "email_verification_required") return "Verify your account email before Cashfree payment recovery. This prevents another person's payment from being linked to your account.";
+  if (status === "pending") return "Cashfree has not confirmed this payment yet. Your account stays locked until a verified confirmation arrives.";
+  if (status === "failed") return "The latest payment attempt failed. You can try paying again using the same email as your account.";
+  if (status === "cancelled") return "The latest payment attempt was cancelled or abandoned. No platform access was granted; you can try again.";
+  if (status === "expired") return "Your platform pass has expired. Make a new payment to reactivate access.";
+  return "No verified payment is associated with this account yet. Use the same email as your Doraemon Comic World account.";
+}
+
 export default function PaymentPage() {
-  const [status, setStatus] = useState("idle");
+  const [status, setStatus] = useState("checking");
   const [error, setError] = useState("");
   const { user, updateUser } = useAuth();
   const location = useLocation();
@@ -14,26 +23,27 @@ export default function PaymentPage() {
   const isReturn = location.pathname === "/payment/return";
 
   useEffect(() => {
-    if (!isReturn) {
-      if (user?.accessPaid) navigate("/dashboard", { replace: true });
-      return undefined;
-    }
-
     let active = true;
     let attempts = 0;
     let timeout;
     async function checkStatus() {
       setStatus("checking");
       setError("");
+      let shouldPoll = true;
       try {
-        const { data } = await api.get("/payments/access/status");
+        const { data } = attempts === 0
+          ? await api.post("/payments/access/recover")
+          : await api.get("/payments/access/status");
         if (!active) return;
+        if (user && (user.accessPaid !== data.verified || user.accessExpiresAt !== data.expiresAt || user.emailVerified !== data.emailVerified)) {
+          updateUser({ ...user, accessPaid: data.verified, accessExpiresAt: data.expiresAt, emailVerified: data.emailVerified });
+        }
         if (data.verified) {
-          updateUser({ ...user, accessPaid: true });
           navigate("/dashboard", { replace: true });
           return;
         }
-        setStatus("pending");
+        setStatus(data.status || "unpaid");
+        shouldPoll = isReturn && (data.status === "pending" || data.status === "unpaid");
       } catch (requestError) {
         if (!active) return;
         setError(requestError.response?.data?.message || "Unable to verify payment status. Please try again.");
@@ -41,7 +51,7 @@ export default function PaymentPage() {
       }
 
       attempts += 1;
-      if (active && attempts < 12) timeout = window.setTimeout(checkStatus, 2500);
+      if (active && shouldPoll && attempts < 12) timeout = window.setTimeout(checkStatus, 2500);
     }
 
     checkStatus();
@@ -55,12 +65,14 @@ export default function PaymentPage() {
     setError("");
     setStatus("checking");
     try {
-      const { data } = await api.get("/payments/access/status");
+      const { data } = await api.post("/payments/access/recover");
+      if (user && (user.accessPaid !== data.verified || user.accessExpiresAt !== data.expiresAt || user.emailVerified !== data.emailVerified)) {
+        updateUser({ ...user, accessPaid: data.verified, accessExpiresAt: data.expiresAt, emailVerified: data.emailVerified });
+      }
       if (data.verified) {
-        updateUser({ ...user, accessPaid: true });
         navigate("/dashboard", { replace: true });
       } else {
-        setStatus("pending");
+        setStatus(data.status || "unpaid");
       }
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Unable to verify payment status. Please try again.");
@@ -86,18 +98,18 @@ export default function PaymentPage() {
         {isReturn && (
           <div className={`mt-6 rounded-xl p-4 text-sm ${status === "error" ? "bg-red-50 text-red-700" : "bg-blue-50 text-blue-900"}`}>
             {status === "checking" && <p role="status">Checking your payment with the server…</p>}
-            {status === "pending" && <p role="status">Payment is not verified yet. If you completed payment, wait a moment and check again. Comics stay locked until Cashfree confirms it.</p>}
+            {["pending", "failed", "cancelled", "expired", "unpaid", "email_verification_required"].includes(status) && <p role="status">{statusMessage(status)}</p>}
             {error && <p role="alert">{error}</p>}
             {status !== "checking" && <button className="mt-3 font-bold underline" onClick={checkAgain}>Check payment status</button>}
           </div>
         )}
 
-        <a
+        {status !== "email_verification_required" && <a
           className="mt-8 flex min-h-14 w-full items-center justify-center rounded-2xl bg-gradient-to-r from-blue-600 via-royal to-sky px-5 py-4 text-center text-base font-black tracking-wide text-white shadow-[0_0_28px_rgba(37,99,235,.4)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_0_42px_rgba(37,99,235,.6)] active:translate-y-0 active:scale-[.98] sm:text-lg"
           href={CASHFREE_ENTRY_PAYMENT_URL}
         >
           PAY ₹1 &amp; ENTER
-        </a>
+        </a>}
         <p className="mt-4 text-center text-xs text-slate-500">Use the same email as your Doraemon Comic World account for automatic access matching.</p>
         <p className="mt-2 text-center text-xs font-medium text-slate-400">Powered by Cashfree</p>
       </div>

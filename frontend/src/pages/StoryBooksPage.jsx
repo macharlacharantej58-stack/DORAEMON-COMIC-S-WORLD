@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { BookOpen, Download, FileText, RefreshCw, Trash2, UploadCloud } from "lucide-react";
 import api from "../services/api";
+import { useAuth } from "../store/auth";
 
 const activeStatuses = ["queued", "extracting", "analyzing", "generating_characters", "generating_panels", "rendering"];
 
@@ -11,9 +12,10 @@ function formatBytes(bytes) {
 }
 
 export default function StoryBooksPage() {
+  const updateUser = useAuth((state) => state.updateUser);
   const fileInputRef = useRef(null);
   const [books, setBooks] = useState([]);
-  const [limits, setLimits] = useState({ maxFileSizeMb: 25, maxPages: 500, requiresPlatformAccess: false });
+  const [limits, setLimits] = useState({ maxFileSizeMb: 25, maxPages: 500, requiresPlatformAccess: false, requiresEmailVerification: false });
   const [file, setFile] = useState(null);
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
@@ -32,10 +34,30 @@ export default function StoryBooksPage() {
 
   useEffect(() => {
     Promise.all([refresh(), api.get("/books/storybooks/limits")])
-      .then(([, limitsResponse]) => setLimits(limitsResponse.data))
+      .then(async ([, limitsResponse]) => {
+        let currentLimits = limitsResponse.data;
+        if (currentLimits.requiresPlatformAccess && !currentLimits.requiresEmailVerification) {
+          try {
+            await api.post("/payments/access/recover");
+            currentLimits = (await api.get("/books/storybooks/limits")).data;
+          } catch (requestError) {
+            setError(requestError.response?.data?.message || "Unable to verify an existing Cashfree payment.");
+          }
+        }
+        setLimits(currentLimits);
+        const currentUser = useAuth.getState().user;
+        if (currentUser) {
+          updateUser({
+            ...currentUser,
+            accessPaid: currentLimits.accessPaid,
+            accessExpiresAt: currentLimits.accessExpiresAt,
+            emailVerified: currentLimits.emailVerified,
+          });
+        }
+      })
       .catch((requestError) => setError(requestError.response?.data?.message || "Unable to load your storybooks."))
       .finally(() => setLoading(false));
-  }, [refresh]);
+  }, [refresh, updateUser]);
 
   const processing = books.some((book) => activeStatuses.includes(book.generationJob?.status));
   useEffect(() => {
@@ -153,7 +175,8 @@ export default function StoryBooksPage() {
         {file && <p className="text-sm text-slate-500">{file.name} · {formatBytes(file.size)}</p>}
         <label className="flex items-start gap-3 text-sm text-slate-600"><input className="mt-1" type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} />I own this PDF or have permission to upload it and use AI processing on its contents.</label>
         {busy && <div aria-live="polite"><div className="h-2 overflow-hidden rounded-full bg-blue-100"><div className="h-full bg-royal transition-all" style={{ width: `${uploadProgress}%` }} /></div><p className="mt-2 text-xs text-slate-500">Uploading PDF: {uploadProgress}%</p></div>}
-        {limits.requiresPlatformAccess && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">An active platform pass is required for AI processing. Your reader dashboard and existing books remain accessible. <Link className="font-bold underline" to="/payment">View access options</Link></p>}
+        {limits.requiresEmailVerification && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Verify your account email before Cashfree payment recovery or AI processing. Your reader dashboard and existing books remain accessible.</p>}
+        {limits.requiresPlatformAccess && !limits.requiresEmailVerification && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">An active platform pass is required for AI processing. Your reader dashboard and existing books remain accessible. <Link className="font-bold underline" to="/payment">View access options</Link></p>}
         <button className="btn-primary w-fit" disabled={busy || limits.requiresPlatformAccess}><UploadCloud size={18} />{busy ? "Uploading..." : "Upload and generate"}</button>
       </form>
 

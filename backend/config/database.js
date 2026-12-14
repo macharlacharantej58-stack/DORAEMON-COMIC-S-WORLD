@@ -21,16 +21,22 @@ export function validateMongoUri(uri) {
   return connectionString;
 }
 
+export function normalizeMongoConnectionError(error) {
+  const authenticationRejected = error?.code === 18
+    || error?.codeName === "AuthenticationFailed"
+    || (error?.codeName === "AtlasError" && error?.code === 8000);
+  if (!authenticationRejected) return error;
+
+  return new Error("MongoDB Atlas authentication failed. Verify the Database Access username and password, URL-encode reserved characters in both, and use authSource=admin when the database user authenticates against admin.");
+}
+
 export async function connectDatabase(uri) {
   const connectionString = validateMongoUri(uri);
   mongoose.set("strictQuery", true);
   try {
     await mongoose.connect(connectionString, { serverSelectionTimeoutMS: 10000 });
   } catch (error) {
-    if (error?.codeName === "AtlasError" && error?.code === 8000) {
-      throw new Error("MongoDB Atlas authentication failed. Verify the Database Access user, its password, and authSource=admin in MONGODB_URI.");
-    }
-    throw error;
+    throw normalizeMongoConnectionError(error);
   }
   console.log(`MongoDB connected: ${mongoose.connection.host}`);
 }

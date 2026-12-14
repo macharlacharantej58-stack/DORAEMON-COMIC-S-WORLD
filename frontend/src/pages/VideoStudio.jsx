@@ -9,6 +9,7 @@ function VideoPlayer({ job }) {
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.8);
   const [scene, setScene] = useState(0);
+  const [downloadError, setDownloadError] = useState("");
   const scenes = useMemo(() => job.scenes?.length ? job.scenes : [{ title: "Full cinematic", start: 0 }], [job.scenes]);
 
   useEffect(() => {
@@ -26,6 +27,21 @@ function VideoPlayer({ job }) {
     if (videoRef.current) videoRef.current.currentTime = scenes[index]?.start || 0;
   }
 
+  async function downloadVideo() {
+    setDownloadError("");
+    try {
+      const { data } = await api.get(`/videos/${job._id}/download`, { responseType: "blob" });
+      const downloadUrl = URL.createObjectURL(data);
+      const anchor = document.createElement("a");
+      anchor.href = downloadUrl;
+      anchor.download = `${job.title.replace(/[^\w.-]+/g, "-").slice(0, 100) || "video"}.mp4`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    } catch (error) {
+      setDownloadError(error.response?.data?.message || "Unable to download the generated video.");
+    }
+  }
+
   return (
     <div className="overflow-hidden rounded-3xl bg-navy shadow-2xl">
       <video ref={videoRef} className="aspect-video w-full bg-black object-contain" src={job.videoUrl} controls={false} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(event) => setCurrent(event.currentTarget.currentTime)} onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)} onEnded={() => setPlaying(false)}>
@@ -39,8 +55,9 @@ function VideoPlayer({ job }) {
           <Volume2 size={18} />
           <input aria-label="Video volume" className="w-20 accent-sky" type="range" min="0" max="1" step=".05" value={volume} onChange={(event) => setVolume(Number(event.target.value))} />
           <button className="reader-button" onClick={() => videoRef.current?.requestFullscreen()} aria-label="Fullscreen"><Expand /></button>
-          <a className="reader-button" href={job.videoUrl} download aria-label="Download video"><Download /></a>
+          <button className="reader-button" onClick={downloadVideo} aria-label="Download video"><Download /></button>
         </div>
+        {downloadError && <p role="alert" className="text-sm text-red-200">{downloadError}</p>}
         <div className="flex gap-2 overflow-x-auto">
           {scenes.map((item, index) => <button key={`${item.title}-${index}`} onClick={() => selectScene(index)} className={`rounded-xl px-4 py-2 text-xs font-bold ${scene === index ? "bg-royal text-white" : "bg-white/10 text-blue-100"}`}>{item.title}</button>)}
         </div>
@@ -50,7 +67,7 @@ function VideoPlayer({ job }) {
 }
 
 export default function VideoStudio() {
-  const [form, setForm] = useState({ title: "", sceneDescription: "", animationStyle: "anime-cinematic", characterIds: [] });
+  const [form, setForm] = useState({ title: "", sceneDescription: "", characterReferences: "", animationStyle: "anime-cinematic", characterIds: [] });
   const [characterImage, setCharacterImage] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [comicPage, setComicPage] = useState(null);
@@ -104,8 +121,9 @@ export default function VideoStudio() {
         const { data } = await api.get(`/videos/${activeJob._id}`);
         setActiveJob(data.job);
         setJobs((items) => items.map((item) => item._id === data.job._id ? data.job : item));
-      } catch {
+      } catch (error) {
         clearInterval(timer);
+        setLoadError(error.response?.data?.message || "Unable to refresh the video generation status.");
       }
     }, 5000);
     return () => clearInterval(timer);
@@ -158,7 +176,8 @@ export default function VideoStudio() {
           <label>Project title<input className="input mt-1" required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
           <label>Scene description<textarea className="input mt-1 min-h-32" required value={form.sceneDescription} onChange={(event) => setForm({ ...form, sceneDescription: event.target.value })} placeholder="Characters walk through a colorful anime city at sunset..." /></label>
           <label>Animation style<select className="input mt-1" value={form.animationStyle} onChange={(event) => setForm({ ...form, animationStyle: event.target.value })}><option value="anime-cinematic">Anime cinematic</option><option value="anime-action">Anime action</option><option value="anime-emotional">Anime emotional</option><option value="comic-motion">Comic motion</option></select></label>
-          <label>Character consistency references<select className="input mt-1" multiple value={form.characterIds} onChange={(event) => setForm({ ...form, characterIds: [...event.target.selectedOptions].map((option) => option.value) })}>{characters.map((character) => <option key={character._id} value={character._id}>{character.name}</option>)}</select></label>
+          <label>Character consistency references<textarea className="input mt-1 min-h-24" value={form.characterReferences} onChange={(event) => setForm({ ...form, characterReferences: event.target.value })} placeholder="Describe appearance, clothing, personality, or details that must stay consistent..." /></label>
+          {characters.length > 0 && <label>Saved character references (optional)<select className="input mt-1" multiple value={form.characterIds} onChange={(event) => setForm({ ...form, characterIds: [...event.target.selectedOptions].map((option) => option.value) })}>{characters.map((character) => <option key={character._id} value={character._id}>{character.name}</option>)}</select></label>}
           <div>
             <label htmlFor="video-reference-image" className="mb-2 block text-sm font-semibold text-navy">Image-to-video source <span className="text-rose-500">*</span></label>
             <div className="overflow-hidden rounded-2xl border border-dashed border-blue-300 bg-blue-50/60">

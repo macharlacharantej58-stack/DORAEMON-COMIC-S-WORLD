@@ -30,8 +30,8 @@ router.get("/dashboard", async (req, res, next) => {
           ],
         };
     const [favorites, progress] = await Promise.all([
-      Favorite.find({ user: req.user._id }).populate({ path: "book", match: bookMatch, select: "-originalPdfUrl -sourcePdfHash -rightsConfirmed" }).sort({ createdAt: -1 }).limit(12),
-      ReadingProgress.find({ user: req.user._id }).populate({ path: "book", match: bookMatch, select: "-originalPdfUrl -sourcePdfHash -rightsConfirmed" }).sort({ lastReadAt: -1 }).limit(12),
+      Favorite.find({ user: req.user._id }).populate({ path: "book", match: bookMatch, select: "-originalPdfUrl -sourcePdfStorage -sourcePdfPublicId -sourcePdfHash -rightsConfirmed" }).sort({ createdAt: -1 }).limit(12),
+      ReadingProgress.find({ user: req.user._id }).populate({ path: "book", match: bookMatch, select: "-originalPdfUrl -sourcePdfStorage -sourcePdfPublicId -sourcePdfHash -rightsConfirmed" }).sort({ lastReadAt: -1 }).limit(12),
     ]);
     res.json({
       favorites: favorites.filter((item) => item.book),

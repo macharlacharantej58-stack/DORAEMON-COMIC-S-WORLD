@@ -11,9 +11,16 @@ const requiredInProduction = [
   "ADMIN_SETUP_TOKEN",
   "CLIENT_URL",
   "CASHFREE_WEBHOOK_SECRET",
+  "CASHFREE_CLIENT_ID",
+  "CASHFREE_CLIENT_SECRET",
+  "CASHFREE_PLATFORM_LINK_ID",
   "CLOUDINARY_CLOUD_NAME",
   "CLOUDINARY_API_KEY",
   "CLOUDINARY_API_SECRET",
+  "SMTP_HOST",
+  "SMTP_USER",
+  "SMTP_PASS",
+  "EMAIL_FROM",
   "REPLICATE_API_TOKEN",
   "REPLICATE_VIDEO_MODEL",
 ];
@@ -33,6 +40,11 @@ export const env = {
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET,
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
   cashfreeWebhookSecret: process.env.CASHFREE_WEBHOOK_SECRET,
+  cashfreeClientId: process.env.CASHFREE_CLIENT_ID,
+  cashfreeClientSecret: process.env.CASHFREE_CLIENT_SECRET,
+  cashfreeEnvironment: process.env.CASHFREE_ENVIRONMENT || "production",
+  cashfreePlatformLinkId: process.env.CASHFREE_PLATFORM_LINK_ID,
+  cashfreeWebhookValidated: process.env.CASHFREE_WEBHOOK_VALIDATED === "true",
   openaiKey: process.env.OPENAI_API_KEY,
   openaiModel: process.env.OPENAI_MODEL || "gpt-4o-mini",
   openaiStorybookModel: process.env.OPENAI_STORYBOOK_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini",
@@ -44,8 +56,8 @@ export const env = {
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET,
   videoProvider: process.env.VIDEO_PROVIDER || "replicate",
   replicateApiToken: process.env.REPLICATE_API_TOKEN,
-  replicateVideoModel: process.env.REPLICATE_VIDEO_MODEL,
-  replicateImageInputKey: process.env.REPLICATE_VIDEO_IMAGE_INPUT_KEY || "image",
+  replicateVideoModel: process.env.REPLICATE_VIDEO_MODEL || "minimax/video-01-live",
+  replicateImageInputKey: process.env.REPLICATE_VIDEO_IMAGE_INPUT_KEY || "first_frame_image",
   replicatePromptInputKey: process.env.REPLICATE_VIDEO_PROMPT_INPUT_KEY || "prompt",
   replicateInputOverrides: process.env.REPLICATE_VIDEO_INPUT_OVERRIDES
     ? JSON.parse(process.env.REPLICATE_VIDEO_INPUT_OVERRIDES)
@@ -66,5 +78,7 @@ export function validateEnvironment() {
   if (env.nodeEnv !== "production") return;
   const missing = requiredInProduction.filter((key) => !process.env[key]);
   if (missing.length) throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
+  if (!env.cashfreeWebhookValidated) throw new Error("CASHFREE_WEBHOOK_VALIDATED must be true in production to process verified payments");
+  if (env.cashfreeEnvironment !== "production") throw new Error("CASHFREE_ENVIRONMENT must be production in production");
 }
 

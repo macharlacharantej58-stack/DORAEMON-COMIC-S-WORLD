@@ -20,7 +20,17 @@ app.set("trust proxy", 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(createCorsMiddleware(env.clientUrl));
 app.use("/api/payments/webhook", express.raw({ type: "application/json", verify: (req, _, buffer) => { req.rawBody = buffer; } }));
-app.use("/api/payments/cashfree/webhook", express.raw({ type: "application/json", limit: "1mb" }));
+app.use("/api/payments/cashfree/webhook", (req, res, next) => {
+  const contentType = req.headers["content-type"]?.split(";")[0].trim().toLowerCase();
+  const captureRawBody = (request, _, buffer) => { request.rawBody = buffer; };
+  if (contentType === "application/json") {
+    return express.raw({ type: "application/json", limit: "1mb", verify: captureRawBody })(req, res, next);
+  }
+  if (contentType === "application/x-www-form-urlencoded") {
+    return express.urlencoded({ extended: true, limit: "1mb", verify: captureRawBody })(req, res, next);
+  }
+  return res.status(415).json({ message: "Unsupported Cashfree webhook content type" });
+});
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false }));
 app.use("/api", rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: "draft-7", legacyHeaders: false }));

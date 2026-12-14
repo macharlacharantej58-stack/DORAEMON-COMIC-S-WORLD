@@ -7,6 +7,8 @@ import { env } from "../config/env.js";
 import { requireAuth, signToken } from "../middleware/auth.js";
 import { PlatformSettings, User } from "../models/index.js";
 import { sendMail } from "../services/mail.js";
+import { syncVerifiedCashfreePass } from "../services/platform-access.js";
+import { isPlatformPassActive } from "../utils/access.js";
 
 const router = Router();
 const credentials = z.object({
@@ -20,11 +22,27 @@ function publicUser(user) {
     id: user._id,
     name: user.name,
     email: user.email,
+    emailVerified: user.emailVerified === true,
     avatarUrl: user.avatarUrl,
     role: user.role,
-    accessPaid: user.accessPaid,
+    accessPaid: user.emailVerified === true && isPlatformPassActive(user),
+    accessExpiresAt: user.accessExpiresAt,
     isActive: user.isActive,
   };
+}
+
+async function sendEmailVerification(user) {
+  const token = crypto.randomBytes(32).toString("hex");
+  user.emailVerificationTokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  user.emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  await user.save();
+  const clientUrl = env.clientUrl.split(",")[0].trim().replace(/\/+$/, "");
+  const verificationUrl = `${clientUrl}/verify-email?token=${encodeURIComponent(token)}`;
+  return sendMail(
+    user.email,
+    "Verify your Doraemon Comic & World email",
+    `Verify your email within 24 hours: ${verificationUrl}`,
+  );
 }
 
 router.post("/register", async (req, res, next) => {
@@ -34,7 +52,15 @@ router.post("/register", async (req, res, next) => {
     if (settings && !settings.allowRegistration) return res.status(403).json({ message: "New account registration is currently disabled" });
     if (await User.exists({ email: data.email })) return res.status(409).json({ message: "An account with this email already exists" });
     const user = await User.create({ name: data.name, email: data.email, passwordHash: await bcrypt.hash(data.password, 12), role: "user" });
-    res.status(201).json({ token: signToken(user), user: publicUser(user) });
+    const verificationEmailSent = await sendEmailVerification(user);
+    res.status(201).json({
+      token: signToken(user),
+      user: publicUser(user),
+      verificationEmailSent,
+      message: verificationEmailSent
+        ? "Account created. Verify your email to recover Cashfree payments."
+        : "Account created, but email delivery is unavailable. Configure SMTP and resend the verification email.",
+    });
   } catch (error) { next(error); }
 });
 
@@ -74,12 +100,48 @@ router.post("/google", async (req, res, next) => {
         });
       } else {
         user.googleId = payload.sub;
+        user.emailVerified = true;
         if (!user.avatarUrl && payload.picture) user.avatarUrl = payload.picture;
         await user.save();
       }
     }
+    if (!user.emailVerified) {
+      user.emailVerified = true;
+      user.emailVerificationTokenHash = undefined;
+      user.emailVerificationExpires = undefined;
+      await user.save();
+    }
     if (!user.isActive) return res.status(403).json({ message: "Account is disabled" });
     res.json({ token: signToken(user), user: publicUser(user) });
+  } catch (error) { next(error); }
+});
+
+router.post("/verify-email", async (req, res, next) => {
+  try {
+    const { token } = z.object({ token: z.string().regex(/^[a-f\d]{64}$/i) }).parse(req.body);
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const user = await User.findOne({
+      emailVerificationTokenHash: tokenHash,
+      emailVerificationExpires: { $gt: new Date() },
+      isActive: true,
+    }).select("+emailVerificationTokenHash +emailVerificationExpires");
+    if (!user) return res.status(400).json({ message: "Verification link is invalid or expired. Sign in and request a new one." });
+
+    user.emailVerified = true;
+    user.emailVerificationTokenHash = undefined;
+    user.emailVerificationExpires = undefined;
+    await user.save();
+    const updatedUser = await syncVerifiedCashfreePass(user);
+    res.json({ verified: true, user: publicUser(updatedUser) });
+  } catch (error) { next(error); }
+});
+
+router.post("/email-verification/resend", requireAuth, async (req, res, next) => {
+  try {
+    if (req.user.emailVerified) return res.status(409).json({ message: "This account email is already verified" });
+    const sent = await sendEmailVerification(req.user);
+    if (!sent) return res.status(503).json({ message: "Email delivery is unavailable. Configure SMTP and try again." });
+    res.json({ sent: true, message: "A new verification link has been sent to your account email." });
   } catch (error) { next(error); }
 });
 

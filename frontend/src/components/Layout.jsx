@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Menu, X, LogOut, UserRound, ShieldCheck, Compass, House, Library, CreditCard, Sparkles, Info, BookOpen } from "lucide-react";
 import Logo from "./Logo";
 import { useAuth } from "../store/auth";
+import api from "../services/api";
 
 const publicLinks = [
   ["Home", "/", House],
@@ -11,6 +12,39 @@ const publicLinks = [
   ["Doraemon World", "/world", Sparkles],
   ["About", "/about", Info],
 ];
+
+function EmailVerificationNotice() {
+  const { user } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  if (!user || user.emailVerified === true) return null;
+
+  async function resendVerification() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const { data } = await api.post("/auth/email-verification/resend");
+      setMessage(data.message);
+    } catch (error) {
+      setMessage(error.response?.data?.message || "Unable to send a verification link. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3 border-b border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between lg:px-8">
+      <div>
+        <p className="font-bold">Verify your email to recover Cashfree payments securely.</p>
+        <p className="mt-1">{message || "Your current session remains available. AI processing and payment recovery require verified email ownership."}</p>
+      </div>
+      <button className="shrink-0 font-bold underline disabled:opacity-50" onClick={resendVerification} disabled={busy}>
+        {busy ? "Sending..." : "Resend verification email"}
+      </button>
+    </div>
+  );
+}
 
 export function PublicLayout() {
   const [open, setOpen] = useState(false);
@@ -36,6 +70,7 @@ export function PublicLayout() {
           <NavLink to={user ? (user.role === "admin" ? "/admin" : "/dashboard") : "/login"} className="btn-primary mt-4 block text-center">{user ? "Dashboard" : "Sign in"}</NavLink>
         </div>}
       </header>
+      <EmailVerificationNotice />
       <Outlet />
       <footer className="bg-navy px-5 py-12 text-blue-100">
         <div className="mx-auto grid max-w-7xl gap-8 md:grid-cols-3">
@@ -70,6 +105,7 @@ export function DashboardLayout({ admin = false }) {
           <p className="text-sm text-slate-500">Welcome back, <strong className="text-navy">{user?.name}</strong></p>
           <div className="h-10 w-10 rounded-full bg-gradient-to-br from-royal to-sky text-center font-bold leading-10 text-white">{user?.name?.[0]?.toUpperCase()}</div>
         </header>
+        <EmailVerificationNotice />
         <div className="p-5 lg:p-8"><Outlet /></div>
       </main>
     </div>

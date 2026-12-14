@@ -1,6 +1,6 @@
-import fs from "node:fs/promises";
 import { AIConversionJob, Book, PlatformSettings, StoryBookPage } from "../models/index.js";
 import { analyzeStorybook, extractPdfWithOcr } from "../services/ai.js";
+import { readPrivatePdf } from "../services/private-pdf-storage.js";
 import {
   buildStoryBookPages,
   detectStoryChapters,
@@ -31,7 +31,8 @@ async function updateJob(job, values) {
 export async function runStoryBookConversion(jobId) {
   const job = await AIConversionJob.findOne({ _id: jobId, kind: "storybook" });
   if (!job) return;
-  const book = await Book.findOne({ _id: job.book, bookType: "storybook" });
+  const book = await Book.findOne({ _id: job.book, bookType: "storybook" })
+    .select("+originalPdfUrl +sourcePdfStorage +sourcePdfPublicId");
   if (!book) {
     await updateJob(job, { status: "failed", error: "Storybook record not found", completedAt: new Date() });
     return;
@@ -46,7 +47,7 @@ export async function runStoryBookConversion(jobId) {
       error: "",
     });
 
-    const pdfBuffer = await fs.readFile(book.originalPdfUrl);
+    const pdfBuffer = await readPrivatePdf(book);
     if (!hasPdfHeader(pdfBuffer)) throw new Error("The uploaded file is not a valid PDF");
     const extracted = await extractPdfPages(pdfBuffer);
     const settings = await PlatformSettings.findOne({ key: "platform" });

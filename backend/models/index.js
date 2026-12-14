@@ -13,6 +13,9 @@ const loginSchema = new Schema({
 const userSchema = new Schema({
   name: { type: String, required: true, trim: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  emailVerified: { type: Boolean, default: false, index: true },
+  emailVerificationTokenHash: { type: String, select: false },
+  emailVerificationExpires: { type: Date, select: false },
   passwordHash: { type: String, select: false },
   googleId: { type: String, sparse: true, unique: true },
   avatarUrl: String,
@@ -20,6 +23,7 @@ const userSchema = new Schema({
   isActive: { type: Boolean, default: true, index: true },
   accessPaid: { type: Boolean, default: false, index: true },
   accessPaymentId: { type: Schema.Types.ObjectId, ref: "Payment" },
+  accessExpiresAt: Date,
   resetPasswordTokenHash: { type: String, select: false },
   resetPasswordExpires: { type: Date, select: false },
   loginHistory: { type: [loginSchema], default: [] },
@@ -88,7 +92,9 @@ const bookSchema = new Schema({
   language: { type: String, default: "English" },
   style: String,
   coverUrl: String,
-  originalPdfUrl: String,
+  originalPdfUrl: { type: String, select: false },
+  sourcePdfStorage: { type: String, enum: ["local", "cloudinary"], default: "local", select: false },
+  sourcePdfPublicId: { type: String, select: false },
   sourcePdfName: String,
   sourcePdfSizeBytes: Number,
   sourcePdfHash: String,
@@ -134,14 +140,25 @@ const paymentSchema = new Schema({
   status: { type: String, enum: ["created", "paid", "failed", "cancelled"], default: "created", index: true },
   failureReason: String,
   verifiedAt: Date,
+  expiresAt: Date,
+}, timestamps);
+
+const cashfreeWebhookReceiptSchema = new Schema({
+  idempotencyKeyHash: { type: String, required: true, unique: true },
+  status: { type: String, enum: ["processing", "processed"], default: "processing", index: true },
+  eventType: { type: String, required: true },
+  paymentState: { type: String, enum: ["paid", "pending", "failed", "cancelled", "expired", "ignored"], default: "ignored" },
+  receivedAt: { type: Date, default: Date.now },
+  processedAt: Date,
 }, timestamps);
 
 const purchaseSchema = new Schema({
   user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
   book: { type: Schema.Types.ObjectId, ref: "Book", required: true, index: true },
-  payment: { type: Schema.Types.ObjectId, ref: "Payment", required: true },
-  amount: { type: Number, required: true },
-  status: { type: String, enum: ["active", "refunded"], default: "active" },
+  payment: { type: Schema.Types.ObjectId, ref: "Payment" },
+  amount: { type: Number, required: true, min: 0 },
+  source: { type: String, enum: ["payment", "admin"], default: "payment" },
+  status: { type: String, enum: ["active", "refunded", "revoked"], default: "active" },
 }, timestamps);
 purchaseSchema.index({ user: 1, book: 1 }, { unique: true });
 
@@ -231,6 +248,7 @@ bookmarkSchema.index({ user: 1, book: 1, pageNumber: 1 }, { unique: true });
 const settingsSchema = new Schema({
   key: { type: String, required: true, unique: true, default: "platform" },
   platformAccessFee: { type: Number, default: 100, min: 1 },
+  platformAccessDurationDays: { type: Number, default: 365, min: 1, max: 3650 },
   generationUnitLimit: { type: Number, default: 90000, min: 1, max: 90000 },
   generationUnitMeaning: { type: String, default: "One AI input/output token" },
   pdfMaxMb: { type: Number, default: 25 },
@@ -243,6 +261,7 @@ export const Character = mongoose.model("Character", characterSchema);
 export const ComicPage = mongoose.model("ComicPage", comicPageSchema);
 export const Book = mongoose.model("Book", bookSchema);
 export const Payment = mongoose.model("Payment", paymentSchema);
+export const CashfreeWebhookReceipt = mongoose.model("CashfreeWebhookReceipt", cashfreeWebhookReceiptSchema);
 export const Purchase = mongoose.model("Purchase", purchaseSchema);
 export const AIConversionJob = mongoose.model("AIConversionJob", jobSchema);
 export const StoryBookPage = mongoose.model("StoryBookPage", storyBookPageSchema);

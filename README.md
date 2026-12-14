@@ -26,14 +26,15 @@ Required production variables:
 - `CLIENT_URL`: comma-separated exact frontend origins, such as `http://localhost:5173,http://127.0.0.1:5173`. The API also allows this project's immutable Vercel deployment URLs.
 - `GOOGLE_CLIENT_ID`: Google OAuth web client ID.
 - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` for individual book purchases.
-- `CASHFREE_WEBHOOK_SECRET` for verifying the ₹1 platform-entry payment-link webhook.
+- `CASHFREE_WEBHOOK_SECRET`, `CASHFREE_CLIENT_ID`, and `CASHFREE_CLIENT_SECRET` for signed webhook processing and server-side payment verification; `CASHFREE_PLATFORM_LINK_ID` must be the exact merchant link ID.
+- `CASHFREE_ENVIRONMENT=production` selects the live Cashfree API. Production also requires `CASHFREE_WEBHOOK_VALIDATED=true`; startup fails rather than silently accepting webhooks without processing them.
+- `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, and `EMAIL_FROM` for account email verification and password-reset messages. `SMTP_PORT` defaults to `587`.
 - `OPENAI_API_KEY` and optional model names.
 - `OPENAI_STORYBOOK_MODEL` and `OPENAI_OCR_MODEL` are optional overrides for storybook analysis and scanned-PDF OCR. Both fall back to `OPENAI_MODEL`.
 - `PDF_MAX_MB`, `PDF_MAX_PAGES`, and `AI_MAX_GENERATION_UNITS` cap PDF uploads and processing.
 - `STORAGE_PROVIDER=cloudinary` plus Cloudinary credentials for durable generated-panel storage.
 - `VIDEO_PROVIDER=replicate`, `REPLICATE_API_TOKEN`, and `REPLICATE_VIDEO_MODEL` for real image-to-video generation.
 - `REPLICATE_VIDEO_IMAGE_INPUT_KEY`, `REPLICATE_VIDEO_PROMPT_INPUT_KEY`, and optional `REPLICATE_VIDEO_INPUT_OVERRIDES` for provider model input compatibility.
-- SMTP values for password reset email.
 
 ## MongoDB Atlas
 
@@ -52,9 +53,19 @@ Create a Google OAuth Web application. Add the frontend origin and `http://local
 
 ## Cashfree platform entry
 
-The welcome screen uses the fixed ₹1 payment link `https://payments.cashfree.com/links/pbes4uq3gpr0_e9H4`. In Cashfree, configure a Payment Link Event webhook to `https://YOUR_API/api/payments/cashfree/webhook` and set `CASHFREE_WEBHOOK_SECRET` to the Cashfree PG secret key. The backend verifies the HMAC signature over the raw webhook body, accepts only a fully paid INR 1.00 event for this exact payment link, and enables access only for the matching account email. The payer should use the same email as their Doraemon Comic World account.
+The welcome screen uses the fixed ₹1 payment link `https://payments.cashfree.com/links/pbes4uq3gpr0_e9H4`. Configure the Cashfree Payment Link Event and Payment Gateway `FAILED`/`USER_DROPPED` events to `https://YOUR_API/api/payments/cashfree/webhook`. Payment success is accepted only from the verified Payment Link Event. Set `CASHFREE_PLATFORM_LINK_ID` to the exact merchant `link_id` in Cashfree's event payload (not `cf_link_id` or the hosted URL path), and set `CASHFREE_WEBHOOK_SECRET` to the Cashfree PG secret key.
 
-Set the Cashfree payment link's return URL to `https://YOUR_FRONTEND/payment/return`. The return page only polls the backend; it never grants access from browser query parameters or a checkout redirect. If webhook verification has not completed yet, the page keeps the comics locked and lets the user retry/check again.
+The backend verifies Cashfree's Base64 HMAC-SHA256 signature over the exact raw request body prefixed by `x-webhook-timestamp`, requires a documented `x-webhook-version`, and validates INR 1.00 amounts and the configured merchant link ID. It accepts JSON and URL-encoded form bodies while verifying the original bytes. A complete `SUCCESS` Payment Link event is the only event that activates a pass. Partial payments remain pending; failed Gateway attempts are recorded as failed, user-dropped attempts as cancelled, and cancelled/expired Payment Link events are acknowledged as link lifecycle events (Cashfree supplies no order for those events, so they are not associated with a user payment).
+
+Timestamps must be no more than 24 hours old or five minutes in the future. This covers Cashfree's documented 24-hour webhook resend window. For webhook versions `2025-01-01` and later, `x-idempotency-key` is required; older versions use a digest of the exact raw body. Processed event receipts, Cashfree payment IDs, and already-paid order IDs prevent duplicate activation. A duplicate with a previously processed idempotency key is acknowledged without running payment activation again.
+
+`CASHFREE_WEBHOOK_VALIDATED` defaults to `false` for local development. In this mode, signed webhook deliveries are acknowledged as validation-only and do not write payment records or activate passes. Before going live, test webhook signatures and payment statuses in Cashfree sandbox, then enable processing for production. Production webhook success is additionally checked against Cashfree's Payment Link orders, Get Order, and Get Payments APIs. Verified users can recover a previously successful payment from Cashfree by matching the exact email on their verified account; recovery does not trust browser redirects or claim another user's payment.
+
+Password users can sign in without invalidating existing sessions, but must verify ownership of their account email before a Cashfree payment can be recovered or AI processing can be used. Google sign-in marks the email verified only after the backend validates Google's verified ID-token claim. Configure SMTP so the application can send expiring verification links.
+
+Platform pass duration is configurable in **Admin → Platform settings** (default: 365 days, maximum: 3,650 days). Verified payments store their Cashfree order ID, transaction ID, amount, user, status, and pass expiry.
+
+Set the Cashfree payment link's return URL to `https://YOUR_FRONTEND/payment/return`. The return page asks the backend to reconcile the signed-in user's payment with Cashfree; browser query parameters and checkout redirects never grant access. Storybook access checks also refresh the user's entitlement from the backend.
 
 ## Razorpay
 
@@ -70,7 +81,15 @@ Signed-in readers can access the dashboard and existing private storybooks witho
 
 Set `PDF_MAX_MB`, `PDF_MAX_PAGES`, and `AI_MAX_GENERATION_UNITS` in the backend environment to set hard ceilings. Admin settings may lower these ceilings, not exceed them. `OPENAI_STORYBOOK_MODEL` and `OPENAI_OCR_MODEL` can override `OPENAI_MODEL` when the selected account/model supports the Responses API and PDF input.
 
-Private PDFs are stored at `backend/uploads/private-pdfs` and are never exposed by the static frontend. Local disk is suitable only when the host preserves this directory; on ephemeral hosts such as Render, attach a persistent disk at the backend upload directory or implement private object storage before production use. Configure Atlas Network Access, database users, and `MONGODB_URI` independently. AI image generation requires the existing configured storage provider and is optional.
+New private PDFs are uploaded server-to-server to Cloudinary as authenticated raw assets. The application stores only the Cloudinary public ID in MongoDB, generates short-lived signed download URLs for backend use, and never returns those URLs to the browser. Production startup requires the existing Cloudinary credentials; local disk fallback is limited to non-production environments.
+
+Before deploying this storage change, migrate existing local PDF originals while their files are still available:
+
+```bash
+npm run migrate:private-pdfs --workspace backend
+```
+
+Run the command in an environment that can access both the existing `uploads` directory and the production MongoDB/Cloudinary credentials. It updates each book record before deleting its local copy. Confirm the command reports all intended PDFs migrated before restarting or replacing an ephemeral host. Configure Atlas Network Access, database users, and `MONGODB_URI` independently. AI image generation requires the existing configured storage provider and is optional.
 
 ## Cinematic video generation
 
@@ -79,15 +98,15 @@ The AI Video Studio uses Replicate's image-to-video prediction API. Configure:
 ```text
 VIDEO_PROVIDER=replicate
 REPLICATE_API_TOKEN=r8_...
-REPLICATE_VIDEO_MODEL=owner/model-name
-REPLICATE_VIDEO_IMAGE_INPUT_KEY=image
+REPLICATE_VIDEO_MODEL=minimax/video-01-live
+REPLICATE_VIDEO_IMAGE_INPUT_KEY=first_frame_image
 REPLICATE_VIDEO_PROMPT_INPUT_KEY=prompt
-REPLICATE_VIDEO_INPUT_OVERRIDES={"duration":5,"aspect_ratio":"16:9"}
+REPLICATE_VIDEO_INPUT_OVERRIDES={"prompt_optimizer":true}
 ```
 
-`REPLICATE_VIDEO_MODEL` must be a model identifier available to your Replicate account. The backend creates a prediction, stores the provider prediction ID, polls the official prediction endpoint, and exposes the returned video URL only after provider status becomes `succeeded`. Missing credentials return a clear 503 response; the application never simulates a completed video.
+The configured [official Replicate model](https://replicate.com/minimax/video-01-live/api) requires `prompt` and `first_frame_image`; `prompt_optimizer` is optional and defaults to true. The older `image`, `duration`, and `aspect_ratio` fields are not in this model's input schema. The backend creates a prediction with the model endpoint, stores its ID, polls Replicate, and records the output only after provider status becomes `succeeded`. Cloudinary persists completed videos so the preview and authenticated download remain available after Replicate's output URL expires. Missing or invalid credentials produce clear backend errors; API credentials are server-side only.
 
-Cloudinary is required for uploaded character/comic images because provider APIs need a public HTTPS URL. Upload WebVTT subtitles through the studio for native subtitle playback.
+Cloudinary is required for uploaded character/comic images because provider APIs need a public HTTPS URL. Local `/uploads/...` image paths are rejected with an actionable configuration error instead of being sent to Replicate. Replicate API errors and connectivity failures are returned with their provider detail, without exposing the API token. Character consistency instructions can be entered as text in the studio; saved character references can also be selected. Upload WebVTT subtitles through the studio for native subtitle playback.
 
 ## Admin bootstrap
 
@@ -96,7 +115,7 @@ Open `/admin/setup`, enter `ADMIN_SETUP_TOKEN`, and create the first administrat
 ## Deployment
 
 - **Vercel:** import the repository, use `vercel.json`, set `VITE_API_URL` to the Render API URL, and set `VITE_GOOGLE_CLIENT_ID`.
-- **Render:** use `render.yaml`, set the MongoDB URI, comma-separated client origins, OAuth, Cashfree webhook, Razorpay, OpenAI, and SMTP secrets. Render must run the backend from `backend`.
+- **Render:** use `render.yaml`, set the MongoDB URI, comma-separated client origins, OAuth, Cashfree API/webhook credentials, Razorpay, OpenAI, Cloudinary, Replicate, and SMTP secrets. Render must run the backend from `backend`; `CASHFREE_WEBHOOK_VALIDATED` and `CASHFREE_ENVIRONMENT` are preconfigured for live processing.
 - Configure Razorpay's webhook URL and Cashfree's Payment Link Event webhook after deployment.
 - Use HTTPS for production and add the deployed frontend origin to Google OAuth and `CLIENT_URL`.
 

@@ -2,21 +2,23 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { Router } from "express";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import multer from "multer";
 import pdf from "pdf-parse";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { requireAccess, requireAuth, requireRole } from "../middleware/auth.js";
 import { Character, VideoGenerationJob } from "../models/index.js";
-import { uploadImageFile } from "../services/storage.js";
-import { buildVideoPrompt, createVideoPrediction, getVideoPrediction, normalizePrediction } from "../services/video.js";
+import { storeGeneratedVideo, uploadImageFile } from "../services/storage.js";
+import { buildVideoPrompt, createVideoPrediction, getVideoPrediction, normalizePrediction, validateVideoImageUrl } from "../services/video.js";
 
 const router = Router();
 const uploadDirectory = path.resolve("uploads/video");
 const subtitleDirectory = path.resolve("uploads/subtitles");
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (_, __, callback) => callback(null, uploadDirectory),
+    destination: (_, __, callback) => fs.mkdir(uploadDirectory, { recursive: true }).then(() => callback(null, uploadDirectory), callback),
     filename: (_, file, callback) => callback(null, `${Date.now()}-${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
   }),
   limits: { fileSize: 25 * 1024 * 1024 },
@@ -33,6 +35,17 @@ async function cleanup(files) {
   await Promise.all((files || []).map((file) => fs.unlink(file.path).catch(() => {})));
 }
 
+async function applyPrediction(job, prediction) {
+  const normalized = normalizePrediction(prediction);
+  if (normalized.status === "succeeded") {
+    normalized.videoUrl = await storeGeneratedVideo(normalized.videoUrl, job._id.toString());
+    job.completedAt = new Date();
+  } else if (normalized.status === "failed") {
+    job.completedAt = new Date();
+  }
+  Object.assign(job, normalized);
+}
+
 router.post("/generate", requireAuth, requireAccess, upload.fields([
   { name: "characterImage", maxCount: 1 },
   { name: "comicPage", maxCount: 1 },
@@ -47,6 +60,7 @@ router.post("/generate", requireAuth, requireAccess, upload.fields([
     const data = z.object({
       title: z.string().trim().min(2).max(120),
       sceneDescription: z.string().trim().min(10).max(3000),
+      characterReferences: z.string().trim().max(3000).optional().default(""),
       animationStyle: z.enum(["anime-cinematic", "anime-action", "anime-emotional", "comic-motion"]),
       characterIds: z.string().optional(),
       imageRightsConfirmed: z.literal("true"),
@@ -55,13 +69,14 @@ router.post("/generate", requireAuth, requireAccess, upload.fields([
     const characters = await Character.find({ _id: { $in: characterIds } });
     const characterDescription = characters.map((character) => `${character.name}: ${character.description || ""}; clothing: ${(character.clothing || []).join(", ")}; features: ${(character.facialFeatures || []).join(", ")}`).join("\n");
     const characterImageUrl = await uploadImageFile(characterFile, "doraemon-comic-world/character-references");
+    validateVideoImageUrl(characterImageUrl);
     const comicPageUrl = req.files?.comicPage?.[0] ? await uploadImageFile(req.files.comicPage[0], "doraemon-comic-world/comic-pages") : undefined;
     let storyContext = "";
     if (req.files?.storyPdf?.[0]) {
       const parsed = await pdf(await fs.readFile(req.files.storyPdf[0].path));
       storyContext = parsed.text.slice(0, 12000);
     }
-    const prompt = buildVideoPrompt({ sceneDescription: data.sceneDescription, animationStyle: data.animationStyle, characterDescription, storyContext });
+    const prompt = buildVideoPrompt({ sceneDescription: data.sceneDescription, animationStyle: data.animationStyle, characterDescription, characterReferences: data.characterReferences, storyContext });
     let subtitlesUrl;
     if (req.files?.subtitles?.[0]) {
       await fs.mkdir(subtitleDirectory, { recursive: true });
@@ -90,10 +105,8 @@ router.post("/generate", requireAuth, requireAccess, upload.fields([
       startedAt: new Date(),
     });
     const prediction = await createVideoPrediction({ prompt, imageUrl: characterImageUrl });
-    const normalized = normalizePrediction(prediction);
     job.providerPredictionId = prediction.id;
-    Object.assign(job, normalized);
-    if (normalized.status === "succeeded") job.completedAt = new Date();
+    await applyPrediction(job, prediction);
     await job.save();
     res.status(202).json({ job });
   } catch (error) {
@@ -124,13 +137,43 @@ router.get("/:id", requireAuth, requireAccess, async (req, res, next) => {
     if (!job) return res.status(404).json({ message: "Video generation job not found" });
     if (job.providerPredictionId && ["queued", "processing"].includes(job.status)) {
       const prediction = await getVideoPrediction(job.providerPredictionId);
-      const normalized = normalizePrediction(prediction);
-      Object.assign(job, normalized);
-      if (normalized.status === "succeeded") job.completedAt = new Date();
-      if (normalized.status === "failed") job.completedAt = new Date();
+      await applyPrediction(job, prediction);
       await job.save();
     }
     res.json({ job });
+  } catch (error) { next(error); }
+});
+
+router.get("/:id/download", requireAuth, requireAccess, async (req, res, next) => {
+  try {
+    const filter = req.user.role === "admin" ? { _id: req.params.id } : { _id: req.params.id, user: req.user._id };
+    const job = await VideoGenerationJob.findOne(filter);
+    if (!job?.videoUrl) return res.status(404).json({ message: "Generated video not found" });
+
+    const videoUrl = new URL(job.videoUrl);
+    const cloudinaryHost = videoUrl.hostname === "res.cloudinary.com"
+      && videoUrl.pathname.startsWith(`/${env.cloudinaryCloudName}/video/upload/`);
+    const replicateHost = videoUrl.hostname === "replicate.delivery" || videoUrl.hostname.endsWith(".replicate.delivery");
+    if (videoUrl.protocol !== "https:" || (!cloudinaryHost && !replicateHost)) {
+      return res.status(502).json({ message: "Generated video is stored at an unsupported location" });
+    }
+
+    let response;
+    try {
+      response = await fetch(videoUrl);
+    } catch (error) {
+      throw Object.assign(new Error(`Unable to retrieve the generated video: ${error.message}`), { status: 502, expose: true });
+    }
+    if (!response.ok || !response.body) {
+      throw Object.assign(new Error(`Video download failed (HTTP ${response.status})`), { status: 502, expose: true });
+    }
+    const filename = `${job.title.replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "").slice(0, 100) || "video"}.mp4`;
+    res.setHeader("Content-Type", response.headers.get("content-type")?.startsWith("video/") ? response.headers.get("content-type") : "video/mp4");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    const contentLength = response.headers.get("content-length");
+    if (contentLength) res.setHeader("Content-Length", contentLength);
+    await pipeline(Readable.fromWeb(response.body), res);
   } catch (error) { next(error); }
 });
 

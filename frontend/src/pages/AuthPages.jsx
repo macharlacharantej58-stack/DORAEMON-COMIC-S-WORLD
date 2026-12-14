@@ -67,6 +67,54 @@ export function ResetPasswordPage() {
   return <section className="grid min-h-screen place-items-center bg-ice px-5"><form onSubmit={submit} className="glass-card w-full max-w-md p-8"><Logo /><h1 className="mt-8 text-2xl font-bold text-navy">Choose a new password</h1><label className="mt-6 block">Reset token<input className="input mt-1" required value={form.token} onChange={(event) => setForm({ ...form, token: event.target.value })} /></label><label className="mt-4 block">New password<input className="input mt-1" type="password" minLength={8} required value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label><button className="btn-primary mt-6 w-full">Reset password</button>{message && <p className="mt-4 text-sm text-slate-600">{message}</p>}<Link to="/login" className="mt-6 block text-center text-sm font-bold text-royal">Back to sign in</Link></form></section>;
 }
 
+export function VerifyEmailPage() {
+  const [status, setStatus] = useState("checking");
+  const [message, setMessage] = useState("");
+  const location = useLocation();
+  const { token: sessionToken, user, updateUser } = useAuth();
+  const verificationToken = new URLSearchParams(location.search).get("token");
+
+  useEffect(() => {
+    let active = true;
+    if (!verificationToken) {
+      setStatus("missing");
+      setMessage("Sign in and use the verification email button to request a new link.");
+      return () => { active = false; };
+    }
+
+    api.post("/auth/verify-email", { token: verificationToken })
+      .then(({ data }) => {
+        if (!active) return;
+        const currentUser = useAuth.getState().user;
+        if (sessionToken && currentUser) updateUser({ ...currentUser, ...data.user });
+        setStatus("verified");
+        setMessage("Your email is verified. Cashfree payments can now be matched securely to this account.");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setStatus("error");
+        setMessage(error.response?.data?.message || "Unable to verify this email link.");
+      });
+
+    return () => { active = false; };
+  }, [location.search, sessionToken, updateUser, verificationToken]);
+
+  return (
+    <section className="grid min-h-[70vh] place-items-center bg-ice px-5 py-12">
+      <div className="glass-card w-full max-w-md p-8">
+        <Logo />
+        <h1 className="mt-8 text-2xl font-bold text-navy">Email verification</h1>
+        <p className={`mt-4 text-sm ${status === "error" || status === "missing" ? "text-red-700" : "text-slate-600"}`} role="status">
+          {status === "checking" ? "Verifying your email link..." : message}
+        </p>
+        <Link to={sessionToken ? (user?.role === "admin" ? "/admin" : "/dashboard") : "/login"} className="btn-primary mt-6 block text-center">
+          {sessionToken ? "Continue to dashboard" : "Sign in"}
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 export function AdminSetupPage() {
   const [form, setForm] = useState({ setupToken: "", name: "", email: "", password: "" });
   const [error, setError] = useState("");

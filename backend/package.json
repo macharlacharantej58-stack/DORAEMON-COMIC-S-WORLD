@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "node --watch server.js",
     "start": "node server.js",
+    "migrate:private-pdfs": "node scripts/migrate-private-pdfs.js",
     "test": "node --test"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
+    "cloudinary": "^2.11.0",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^4.21.2",

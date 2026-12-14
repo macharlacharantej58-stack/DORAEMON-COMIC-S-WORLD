@@ -1,6 +1,8 @@
 import jwt from "jsonwebtoken";
 import { env } from "../config/env.js";
 import { User } from "../models/index.js";
+import { syncVerifiedCashfreePass } from "../services/platform-access.js";
+import { isPlatformPassActive } from "../utils/access.js";
 
 export function signToken(user) {
   return jwt.sign({ sub: user._id.toString(), role: user.role }, env.jwtSecret, {
@@ -40,8 +42,21 @@ export function requireRole(role) {
   };
 }
 
-export function requireAccess(req, res, next) {
-  if (!req.user.accessPaid) return res.status(402).json({ message: "Platform access payment required", code: "ACCESS_PAYMENT_REQUIRED" });
-  next();
+export async function requireAccess(req, res, next) {
+  try {
+    if (req.user.emailVerified !== true) {
+      return res.status(403).json({
+        message: "Verify your account email before using AI processing",
+        code: "EMAIL_VERIFICATION_REQUIRED",
+      });
+    }
+    if (!isPlatformPassActive(req.user)) req.user = await syncVerifiedCashfreePass(req.user);
+    if (!isPlatformPassActive(req.user)) {
+      return res.status(402).json({ message: "An active platform pass is required for AI processing", code: "ACCESS_PAYMENT_REQUIRED" });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
 }
 

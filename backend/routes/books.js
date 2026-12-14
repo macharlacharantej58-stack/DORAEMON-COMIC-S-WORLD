@@ -11,8 +11,11 @@ import { AIConversionJob, Book, ComicPage, PlatformSettings, Purchase, ReadingPr
 import { runConversion } from "../jobs/conversion.js";
 import { runStoryBookConversion } from "../jobs/storybook-conversion.js";
 import { generateStoryIllustration, runStorybookAssistant } from "../services/ai.js";
+import { syncVerifiedCashfreePass } from "../services/platform-access.js";
+import { deletePrivatePdf, readPrivatePdf, storePrivatePdf } from "../services/private-pdf-storage.js";
 import { hasPdfHeader } from "../services/storybook.js";
 import { storeGeneratedImage, uploadImageFile } from "../services/storage.js";
+import { isPlatformPassActive } from "../utils/access.js";
 
 const router = Router();
 const uploadDir = path.resolve("uploads");
@@ -113,9 +116,9 @@ async function removeStoryBook(book) {
   await StoryBookPage.deleteMany({ book: book._id });
   await AIConversionJob.deleteMany({ book: book._id });
   await Book.deleteOne({ _id: book._id });
-  if (book.originalPdfUrl) {
+  if (book.sourcePdfStorage === "cloudinary" || book.originalPdfUrl) {
     try {
-      await fs.unlink(book.originalPdfUrl);
+      await deletePrivatePdf(book);
     } catch (error) {
       if (error.code !== "ENOENT") console.error("Unable to remove private storybook PDF", error);
     }
@@ -124,11 +127,17 @@ async function removeStoryBook(book) {
 
 router.get("/storybooks/limits", requireAuth, async (req, res, next) => {
   try {
+    req.user = await syncVerifiedCashfreePass(req.user);
     const settings = await PlatformSettings.findOne({ key: "platform" });
     res.json({
       maxFileSizeMb: Math.min(settings?.pdfMaxMb || env.pdfMaxMb, env.pdfMaxMb),
       maxPages: Math.min(settings?.pdfMaxPages || env.pdfMaxPages, env.pdfMaxPages),
-      requiresPlatformAccess: !req.user.accessPaid && req.user.role !== "admin",
+      emailVerified: req.user.emailVerified === true,
+      accessPaid: req.user.emailVerified === true && isPlatformPassActive(req.user),
+      requiresEmailVerification: req.user.emailVerified !== true,
+      requiresPlatformAccess: req.user.emailVerified !== true
+        || (req.user.role !== "admin" && !isPlatformPassActive(req.user)),
+      accessExpiresAt: req.user.accessExpiresAt || null,
     });
   } catch (error) { next(error); }
 });
@@ -150,6 +159,7 @@ router.get("/storybooks", requireAuth, async (req, res, next) => {
 
 router.post("/storybooks/upload", requireAuth, requireAccess, storybookUploadRateLimit, uploadPrivatePdf, async (req, res, next) => {
   let createdBook;
+  let storedPdf;
   try {
     const pdfFile = req.file;
     if (!pdfFile) throw Object.assign(new Error("A valid PDF file is required"), { status: 400 });
@@ -161,6 +171,8 @@ router.post("/storybooks/upload", requireAuth, requireAccess, storybookUploadRat
     }).parse(req.body);
     const pdfBuffer = await fs.readFile(pdfFile.path);
     if (!hasPdfHeader(pdfBuffer)) throw Object.assign(new Error("The uploaded file does not contain a valid PDF signature"), { status: 400 });
+    storedPdf = await storePrivatePdf(pdfFile.path, req.user._id.toString());
+    if (storedPdf.sourcePdfStorage === "cloudinary") await fs.unlink(pdfFile.path);
     const fileTitle = path.parse(pdfFile.originalname).name.replace(/[_-]+/g, " ").trim().slice(0, 200);
     const settings = await PlatformSettings.findOne({ key: "platform" });
     const generationLimit = Math.min(settings?.generationUnitLimit || env.maxGenerationUnits, env.maxGenerationUnits);
@@ -174,7 +186,7 @@ router.post("/storybooks/upload", requireAuth, requireAccess, storybookUploadRat
       category: "Storybook",
       status: "processing",
       rightsConfirmed: true,
-      originalPdfUrl: pdfFile.path,
+      ...storedPdf,
       sourcePdfName: path.basename(pdfFile.originalname).slice(0, 255),
       sourcePdfSizeBytes: pdfFile.size,
       sourcePdfHash: crypto.createHash("sha256").update(pdfBuffer).digest("hex"),
@@ -206,6 +218,9 @@ router.post("/storybooks/upload", requireAuth, requireAccess, storybookUploadRat
     if (createdBook) {
       await AIConversionJob.deleteMany({ book: createdBook._id });
       await Book.deleteOne({ _id: createdBook._id });
+    }
+    if (storedPdf?.sourcePdfStorage === "cloudinary") {
+      await deletePrivatePdf(storedPdf).catch((cleanupError) => console.error("Unable to clean up rejected Cloudinary PDF upload", cleanupError));
     }
     if (req.file?.path) await fs.unlink(req.file.path).catch((cleanupError) => console.error("Unable to clean up rejected PDF upload", cleanupError));
     next(error);
@@ -337,11 +352,20 @@ router.post("/storybooks/:id/pages/:pageNumber/illustration", requireAuth, requi
 
 router.post("/storybooks/:id/retry", requireAuth, requireAccess, async (req, res, next) => {
   try {
-    const book = await Book.findOne(safeStoryBookFilter(req, req.params.id));
+    const book = await Book.findOne(safeStoryBookFilter(req, req.params.id))
+      .select("+originalPdfUrl +sourcePdfStorage +sourcePdfPublicId sourcePdfName");
     if (!book) return res.status(404).json({ message: "Storybook not found" });
     const job = await AIConversionJob.findOne({ book: book._id, kind: "storybook" });
     if (!job || job.status !== "failed") return res.status(409).json({ message: "Only failed storybook jobs can be retried" });
-    await fs.access(book.originalPdfUrl);
+    if (book.sourcePdfStorage === "cloudinary") {
+      await readPrivatePdf(book);
+    } else {
+      const filePath = path.resolve(book.originalPdfUrl || "");
+      if (!filePath.startsWith(`${privatePdfDir}${path.sep}`)) {
+        return res.status(404).json({ message: "Original PDF is unavailable" });
+      }
+      await fs.access(filePath);
+    }
     Object.assign(job, { status: "queued", stage: "Queued for retry", progress: 0, error: "", startedAt: null, completedAt: null });
     await job.save();
     book.status = "processing";
@@ -353,19 +377,25 @@ router.post("/storybooks/:id/retry", requireAuth, requireAccess, async (req, res
 
 router.get("/storybooks/:id/download", requireAuth, async (req, res, next) => {
   try {
-    const book = await Book.findOne(safeStoryBookFilter(req, req.params.id)).select("originalPdfUrl sourcePdfName");
+    const book = await Book.findOne(safeStoryBookFilter(req, req.params.id))
+      .select("+originalPdfUrl +sourcePdfStorage +sourcePdfPublicId sourcePdfName");
     if (!book) return res.status(404).json({ message: "Storybook not found" });
-    const filePath = path.resolve(book.originalPdfUrl);
-    if (!filePath.startsWith(`${privatePdfDir}${path.sep}`)) return res.status(404).json({ message: "Original PDF is unavailable" });
-    res.download(filePath, safeDownloadName(book.sourcePdfName), (error) => {
-      if (error && !res.headersSent) next(error);
-    });
+    if (book.sourcePdfStorage !== "cloudinary") {
+      const filePath = path.resolve(book.originalPdfUrl || "");
+      if (!filePath.startsWith(`${privatePdfDir}${path.sep}`)) {
+        return res.status(404).json({ message: "Original PDF is unavailable" });
+      }
+      book.originalPdfUrl = filePath;
+    }
+    const pdfBuffer = await readPrivatePdf(book);
+    res.type("application/pdf").attachment(safeDownloadName(book.sourcePdfName)).send(pdfBuffer);
   } catch (error) { next(error); }
 });
 
 router.delete("/storybooks/:id", requireAuth, async (req, res, next) => {
   try {
-    const book = await Book.findOne(safeStoryBookFilter(req, req.params.id)).select("+originalPdfUrl sourcePdfName");
+    const book = await Book.findOne(safeStoryBookFilter(req, req.params.id))
+      .select("+originalPdfUrl +sourcePdfStorage +sourcePdfPublicId sourcePdfName");
     if (!book) return res.status(404).json({ message: "Storybook not found" });
     await removeStoryBook(book);
     res.json({ deleted: true });
@@ -388,10 +418,12 @@ router.get("/:id", async (req, res, next) => {
 });
 
 router.post("/upload", requireAuth, requireRole("admin"), uploadComicAssets, async (req, res, next) => {
+  let storedPdf;
+  let createdBook;
   try {
     const pdfFile = req.files?.pdf?.[0];
     const coverFile = req.files?.cover?.[0];
-    if (!pdfFile) return res.status(400).json({ message: "A valid PDF file is required" });
+    if (!pdfFile) throw Object.assign(new Error("A valid PDF file is required"), { status: 400 });
     const data = z.object({
       title: z.string().trim().min(2),
       description: z.string().trim().max(3000).default(""),
@@ -406,14 +438,28 @@ router.post("/upload", requireAuth, requireRole("admin"), uploadComicAssets, asy
     const settings = await PlatformSettings.findOne({ key: "platform" });
     const generationLimit = Math.min(data.pageLimit, settings?.generationUnitLimit || env.maxGenerationUnits);
     const coverUrl = coverFile ? await uploadImageFile(coverFile, "doraemon-comic-world/covers") : undefined;
+    storedPdf = await storePrivatePdf(pdfFile.path, req.user._id.toString());
+    if (storedPdf.sourcePdfStorage === "cloudinary") await fs.unlink(pdfFile.path);
+    if (coverFile) await fs.unlink(coverFile.path);
     const totalPrice = data.bookPrice + data.platformFee;
-    const book = await Book.create({ ...data, totalPrice, pageLimit: generationLimit, coverUrl, originalPdfUrl: pdfFile.path, sourcePdfName: pdfFile.originalname, createdBy: req.user._id });
-    const job = await AIConversionJob.create({ book: book._id, createdBy: req.user._id, generationLimit, estimatedUnits: generationLimit });
-    book.generationJob = job._id;
-    await book.save();
+    createdBook = await Book.create({ ...data, totalPrice, pageLimit: generationLimit, coverUrl, ...storedPdf, sourcePdfName: pdfFile.originalname, createdBy: req.user._id });
+    const job = await AIConversionJob.create({ book: createdBook._id, createdBy: req.user._id, generationLimit, estimatedUnits: generationLimit });
+    createdBook.generationJob = job._id;
+    await createdBook.save();
     setImmediate(() => runConversion(job._id).catch((error) => console.error("Conversion job failed", error)));
-    res.status(202).json({ book, job });
+    const responseBook = createdBook.toObject();
+    delete responseBook.originalPdfUrl;
+    delete responseBook.sourcePdfStorage;
+    delete responseBook.sourcePdfPublicId;
+    res.status(202).json({ book: responseBook, job });
   } catch (error) {
+    if (createdBook) {
+      await AIConversionJob.deleteMany({ book: createdBook._id });
+      await Book.deleteOne({ _id: createdBook._id });
+    }
+    if (storedPdf?.sourcePdfStorage === "cloudinary") {
+      await deletePrivatePdf(storedPdf).catch((cleanupError) => console.error("Unable to clean up rejected Cloudinary PDF upload", cleanupError));
+    }
     await Promise.all(Object.values(req.files || {}).flat().map((file) => fs.unlink(file.path).catch(() => {})));
     next(error);
   }
@@ -461,7 +507,7 @@ router.get("/admin/:id/preview", requireAuth, requireRole("admin"), async (req, 
   } catch (error) { next(error); }
 });
 
-router.get("/:id/pages", requireAuth, requireAccess, async (req, res, next) => {
+router.get("/:id/pages", requireAuth, async (req, res, next) => {
   try {
     const book = await Book.findById(req.params.id);
     if (!book || book.status !== "published") return res.status(404).json({ message: "Book not found" });

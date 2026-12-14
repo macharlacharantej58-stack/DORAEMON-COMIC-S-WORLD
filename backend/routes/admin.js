@@ -82,6 +82,7 @@ router.put("/settings", async (req, res, next) => {
   try {
     const data = z.object({
       platformAccessFee: z.number().int().min(1).max(100000).optional(),
+      platformAccessDurationDays: z.number().int().min(1).max(3650),
       generationUnitLimit: z.number().int().min(1).max(90000),
       generationUnitMeaning: z.string().trim().min(3),
       pdfMaxMb: z.number().int().min(1).max(env.pdfMaxMb),
@@ -94,8 +95,57 @@ router.put("/settings", async (req, res, next) => {
 });
 
 router.get("/purchases", async (req, res, next) => {
-  try { res.json({ purchases: await Purchase.find().populate("user", "name email").populate("book", "title").sort({ createdAt: -1 }) }); }
+  try { res.json({ purchases: await Purchase.find().populate("user", "name email").populate("book", "title bookPrice totalPrice").sort({ createdAt: -1 }) }); }
   catch (error) { next(error); }
+});
+
+router.post("/purchases", async (req, res, next) => {
+  try {
+    const data = z.object({
+      userId: z.string().regex(/^[a-f\d]{24}$/i),
+      bookId: z.string().regex(/^[a-f\d]{24}$/i),
+    }).parse(req.body);
+    const [user, book] = await Promise.all([
+      User.findOne({ _id: data.userId, role: "user", isActive: true }),
+      Book.findOne({ _id: data.bookId, bookType: "comic", isPrivate: false, status: "published", isAvailable: true }),
+    ]);
+    if (!user) return res.status(404).json({ message: "Active user not found" });
+    if (!book) return res.status(404).json({ message: "Available published comic not found" });
+
+    const existing = await Purchase.findOne({ user: user._id, book: book._id });
+    if (existing?.status === "active") return res.status(409).json({ message: "User already has access to this book" });
+
+    let purchase;
+    if (existing) {
+      existing.status = "active";
+      existing.source = "admin";
+      existing.payment = undefined;
+      existing.amount = 0;
+      purchase = await existing.save();
+    } else {
+      purchase = await Purchase.create({ user: user._id, book: book._id, amount: 0, source: "admin" });
+    }
+    res.status(201).json({ purchase });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: "User already has access to this book" });
+    next(error);
+  }
+});
+
+router.delete("/purchases/:id", async (req, res, next) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ message: "Invalid purchase ID" });
+    const purchase = await Purchase.findOneAndUpdate(
+      { _id: req.params.id, status: "active" },
+      { status: "revoked" },
+      { new: true },
+    );
+    if (!purchase) {
+      if (!await Purchase.exists({ _id: req.params.id })) return res.status(404).json({ message: "Purchase not found" });
+      return res.status(409).json({ message: "Purchase is not active" });
+    }
+    res.json({ purchase });
+  } catch (error) { next(error); }
 });
 
 export default router;

@@ -18,6 +18,7 @@ const LoginPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default:
 const RegisterPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.RegisterPage })));
 const ForgotPasswordPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.ResetPasswordPage })));
+const VerifyEmailPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.VerifyEmailPage })));
 const AdminSetupPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.AdminSetupPage })));
 const PaymentPage = lazy(() => import("./pages/PaymentPage"));
 const HomePage = lazy(() => import("./pages/PublicPages").then((m) => ({ default: m.HomePage })));
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="register" element={<RegisterPage />} />
         <Route path="forgot-password" element={<ForgotPasswordPage />} />
         <Route path="reset-password" element={<ResetPasswordPage />} />
+        <Route path="verify-email" element={<VerifyEmailPage />} />
         <Route path="admin/setup" element={<AdminSetupPage />} />
       </Route>
       <Route element={<ProtectedRoute role="user"><DashboardLayout /></ProtectedRoute>}>

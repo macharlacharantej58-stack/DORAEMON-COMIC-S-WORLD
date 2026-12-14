@@ -68,3 +68,51 @@ export async function uploadImageFile(file, folder = "doraemon-comic-world/uploa
   if (!response.ok || !result.secure_url) throw new Error(result.error?.message || "Cloudinary upload failed");
   return result.secure_url;
 }
+
+export async function storeGeneratedVideo(sourceUrl, jobId) {
+  if (!env.cloudinaryCloudName || !env.cloudinaryApiKey || !env.cloudinaryApiSecret) {
+    if (env.storageProvider === "local") return sourceUrl;
+    throw Object.assign(new Error("Cloudinary credentials are required to persist generated videos"), { status: 503, expose: true });
+  }
+
+  let url;
+  try {
+    url = new URL(sourceUrl);
+  } catch {
+    throw Object.assign(new Error("Replicate returned an invalid video URL"), { status: 502, expose: true });
+  }
+  if (url.protocol !== "https:" || !(url.hostname === "replicate.delivery" || url.hostname.endsWith(".replicate.delivery"))) {
+    throw Object.assign(new Error("Replicate returned a video URL from an untrusted host"), { status: 502, expose: true });
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = "doraemon-comic-world/videos";
+  const publicId = `video-${jobId}`;
+  const signature = crypto.createHash("sha1")
+    .update(`folder=${folder}&public_id=${publicId}&timestamp=${timestamp}${env.cloudinaryApiSecret}`)
+    .digest("hex");
+  const body = new FormData();
+  body.append("file", sourceUrl);
+  body.append("api_key", env.cloudinaryApiKey);
+  body.append("timestamp", String(timestamp));
+  body.append("folder", folder);
+  body.append("public_id", publicId);
+  body.append("signature", signature);
+
+  let response;
+  try {
+    response = await fetch(`https://api.cloudinary.com/v1_1/${env.cloudinaryCloudName}/video/upload`, { method: "POST", body });
+  } catch (error) {
+    throw Object.assign(new Error(`Unable to connect to Cloudinary video storage: ${error.message}`), { status: 502, expose: true });
+  }
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw Object.assign(new Error(`Cloudinary returned an invalid video upload response (HTTP ${response.status})`), { status: 502, expose: true });
+  }
+  if (!response.ok || !result.secure_url) {
+    throw Object.assign(new Error(result.error?.message || `Cloudinary video upload failed (HTTP ${response.status})`), { status: 502, expose: true });
+  }
+  return result.secure_url;
+}

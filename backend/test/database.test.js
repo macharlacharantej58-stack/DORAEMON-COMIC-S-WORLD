@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validateMongoUri } from "../config/database.js";
+import { normalizeMongoConnectionError, validateMongoUri } from "../config/database.js";
 
 test("requires a MongoDB connection string", () => {
   assert.throws(() => validateMongoUri(""), /MONGODB_URI is required/);
@@ -34,6 +34,11 @@ test("accepts a cluster-specific Atlas connection string", () => {
   assert.equal(validateMongoUri(uri), uri);
 });
 
+test("accepts percent-encoded credentials and authSource=admin", () => {
+  const uri = "mongodb+srv://reader%40example.com:p%40ss%3Aword@cluster0.example.mongodb.net/app?authSource=admin";
+  assert.equal(validateMongoUri(uri), uri);
+});
+
 test("accepts comma-separated replica-set hosts", () => {
   const uri = "mongodb://user:password@db-00.example.net:27017,db-01.example.net:27017,db-02.example.net:27017/app?replicaSet=atlas-example";
   assert.equal(validateMongoUri(uri), uri);
@@ -41,4 +46,20 @@ test("accepts comma-separated replica-set hosts", () => {
 
 test("rejects a MongoDB URI without a host", () => {
   assert.throws(() => validateMongoUri("mongodb://user:password@/app"), /must include at least one MongoDB host/);
+});
+
+test("reports Atlas credential failures without exposing the underlying error", () => {
+  const normalized = normalizeMongoConnectionError({
+    code: 8000,
+    codeName: "AtlasError",
+    message: "Authentication failed for private-user:private-password",
+  });
+  assert.match(normalized.message, /URL-encode reserved characters/);
+  assert.match(normalized.message, /authSource=admin/);
+  assert.doesNotMatch(normalized.message, /private-user|private-password/);
+});
+
+test("preserves non-authentication MongoDB errors", () => {
+  const error = new Error("server unavailable");
+  assert.equal(normalizeMongoConnectionError(error), error);
 });

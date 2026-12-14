@@ -1,7 +1,7 @@
-import fs from "node:fs/promises";
 import pdf from "pdf-parse";
 import { AIConversionJob, Book, ComicPage, Character } from "../models/index.js";
 import { analyzeStory, generatePanelImage } from "../services/ai.js";
+import { readPrivatePdf } from "../services/private-pdf-storage.js";
 import { storeGeneratedImage } from "../services/storage.js";
 
 async function updateJob(job, values) {
@@ -12,14 +12,14 @@ async function updateJob(job, values) {
 export async function runConversion(jobId) {
   const job = await AIConversionJob.findById(jobId);
   if (!job) return;
-  const book = await Book.findById(job.book);
+  const book = await Book.findById(job.book).select("+originalPdfUrl +sourcePdfStorage +sourcePdfPublicId");
   if (!book) {
     await updateJob(job, { status: "failed", error: "Book not found" });
     return;
   }
   try {
     await updateJob(job, { status: "extracting", stage: "Extracting PDF text", progress: 10, startedAt: new Date() });
-    const source = await fs.readFile(book.originalPdfUrl);
+    const source = await readPrivatePdf(book);
     const parsed = await pdf(source);
     if (!parsed.text?.trim()) throw new Error("PDF contains no extractable text");
     if (parsed.numpages > 500) throw new Error("PDF exceeds the configured 500-page limit");

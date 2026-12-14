@@ -17,6 +17,28 @@ services:
         generateValue: true
       - key: CLIENT_URL
         sync: false
+      - key: CASHFREE_WEBHOOK_SECRET
+        sync: false
+      - key: CASHFREE_CLIENT_ID
+        sync: false
+      - key: CASHFREE_CLIENT_SECRET
+        sync: false
+      - key: CASHFREE_ENVIRONMENT
+        value: production
+      - key: CASHFREE_PLATFORM_LINK_ID
+        sync: false
+      - key: CASHFREE_WEBHOOK_VALIDATED
+        value: "true"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
@@ -42,11 +64,11 @@ services:
       - key: REPLICATE_API_TOKEN
         sync: false
       - key: REPLICATE_VIDEO_MODEL
-        sync: false
+        value: minimax/video-01-live
       - key: REPLICATE_VIDEO_IMAGE_INPUT_KEY
-        value: image
+        value: first_frame_image
       - key: REPLICATE_VIDEO_PROMPT_INPUT_KEY
         value: prompt
       - key: REPLICATE_VIDEO_INPUT_OVERRIDES
-        value: '{"duration":5,"aspect_ratio":"16:9"}'
+        value: '{"prompt_optimizer":true}'
 

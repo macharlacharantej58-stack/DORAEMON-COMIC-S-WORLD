@@ -6,7 +6,7 @@ import { useAuth } from "../store/auth";
 
 export default function StoryBookReaderPage() {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const [book, setBook] = useState(null);
   const [page, setPage] = useState(null);
   const [pageNumber, setPageNumber] = useState(1);
@@ -17,8 +17,29 @@ export default function StoryBookReaderPage() {
   const [word, setWord] = useState("");
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
+  const [accessError, setAccessError] = useState("");
   const [busy, setBusy] = useState(false);
   const [narrating, setNarrating] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.get("/payments/access/status")
+      .then(({ data }) => {
+        if (!active) return;
+        const currentUser = useAuth.getState().user;
+        if (currentUser) {
+          updateUser({
+            ...currentUser,
+            accessPaid: data.verified,
+            accessExpiresAt: data.expiresAt,
+          });
+        }
+      })
+      .catch((requestError) => {
+        if (active) setAccessError(requestError.response?.data?.message || "Unable to refresh your platform pass status.");
+      });
+    return () => { active = false; };
+  }, [updateUser]);
 
   useEffect(() => {
     let active = true;
@@ -205,6 +226,7 @@ export default function StoryBookReaderPage() {
 
             <section className="rounded-3xl border border-white/10 bg-white/[.06] p-5 backdrop-blur-xl">
               <h2 className="flex items-center gap-2 font-bold"><Sparkles size={17} className="text-sky" />Optional AI tools</h2>
+              {accessError && <p role="alert" className="mt-3 text-xs text-red-200">{accessError}</p>}
               {!user?.accessPaid && <p className="mt-3 text-xs leading-5 text-amber-200">AI tools require an active platform pass. <Link className="underline" to="/payment">View access options</Link></p>}
               <div className="mt-3 grid gap-2">
                 <button className="btn-ghost !justify-start" disabled={busy || !user?.accessPaid} onClick={() => askAi("summary")}>Story summary</button>
